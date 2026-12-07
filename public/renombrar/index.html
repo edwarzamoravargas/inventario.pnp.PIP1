@@ -101,7 +101,12 @@
     </div>
     <div id="driveBox" class="card" style="display:none;margin:12px 0 0;background:var(--bg)">
       <b>Traer fotos desde una carpeta de Google Drive</b>
-      <p class="hint" style="margin:4px 0 8px">Pega el enlace de la carpeta del día (por ejemplo <i>Inventario Lunes 16-11</i>). Se recorren todas sus subcarpetas (inventariador → ambiente) y se usan solo las fotos. Usa tu conexión de Google Drive de claude.ai; la primera vez te pedirá permiso.</p>
+      <p class="hint" style="margin:4px 0 8px">Pega el enlace de la carpeta del día (por ejemplo <i>Inventario Lunes 16-11</i>). Se recorren todas sus subcarpetas (inventariador → ambiente) y se usan solo las fotos. Dentro de claude.ai usa tu conexión de Google Drive; fuera de claude.ai (por ejemplo en Vercel) entras con tu cuenta de Google. La primera vez te pedirá permiso.</p>
+      <div id="gBox" style="display:none;margin:0 0 8px">
+        <div id="gCidRow"><p class="hint" style="margin:0 0 6px">Fuera de claude.ai hace falta el <b>Client ID de Google</b> de tu proyecto (termina en <i>.apps.googleusercontent.com</i>). Se guarda solo en este navegador.</p>
+        <div class="row"><input id="gCid" placeholder="123…-abc.apps.googleusercontent.com" style="flex:1;min-width:240px;font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)"></div></div>
+        <p class="hint" id="gEstado" style="margin:6px 0 0"></p>
+      </div>
       <div class="row"><input id="driveUrl" placeholder="https://drive.google.com/drive/folders/…" style="flex:1;min-width:240px;font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)">
       <button class="primary" id="btnDriveGo" type="button">Traer fotos</button></div>
       <p class="hint" id="driveMsg"></p>
@@ -590,12 +595,71 @@ $('#btnReset').onclick=()=>location.reload();
 
 // ---------- Google Drive ----------
 const GD='Google Drive';
-let MCP=null;
+let MCP=null, MCP_OK=false;
+// Fuera de claude.ai (Vercel, etc.) se usa Google directamente con este Client ID.
+// Puedes escribirlo aquí para no tener que pegarlo en cada navegador:
+const GOOGLE_CLIENT_ID='779227328074-fd4fkg62k4k5ajjqqist8c7r3njmngun.apps.googleusercontent.com';
+const GSCOPE='https://www.googleapis.com/auth/drive.readonly';
+let GTOK=null, GEXP=0, GIS=null;
+const enClaude=()=>!!(window.claude&&window.claude.use);
+function gcid(){ const v=($('#gCid')&&$('#gCid').value.trim())||''; return GOOGLE_CLIENT_ID||v||ls('gcid',''); }
+function loadGIS(){ if(window.google&&google.accounts&&google.accounts.oauth2) return Promise.resolve();
+  if(!GIS) GIS=new Promise((res,rej)=>{ const sc=document.createElement('script'); sc.src='https://accounts.google.com/gsi/client'; sc.async=true; sc.onload=()=>res(); sc.onerror=()=>{ GIS=null; rej({code:'g_auth',message:'no se pudo cargar el inicio de sesión de Google (¿sin internet?)'}); }; document.head.append(sc); });
+  return GIS; }
+async function getMCP(){ if(MCP_OK) return MCP; try{ MCP=enClaude()?await window.claude.use('mcp'):null; }catch{ MCP=null; } MCP_OK=true; return MCP; }
+function gModo(){ // muestra la caja de Google cuando no hay conector de claude.ai
+  $('#gBox').style.display=''; const c=$('#gCid'); if(!c.value) c.value=ls('gcid','');
+  $('#gCidRow').style.display=GOOGLE_CLIENT_ID?'none':''; $('#gEstado').textContent=GTOK?'✔ Conectado con Google.':'';
+  loadGIS().catch(()=>{}); }
+async function gToken(forzar){
+  if(!forzar&&GTOK&&Date.now()<GEXP-60000) return GTOK;
+  const cid=gcid(); if(!cid) throw {code:'no_client_id'};
+  if(!/\.apps\.googleusercontent\.com$/.test(cid)) throw {code:'g_auth',message:'ese no parece un Client ID (debe terminar en .apps.googleusercontent.com)'};
+  lsSet('gcid',cid); await loadGIS();
+  return new Promise((res,rej)=>{
+    const tc=google.accounts.oauth2.initTokenClient({client_id:cid,scope:GSCOPE,
+      callback:r=>{ if(r.error) return rej({code:'g_auth',message:r.error_description||r.error}); GTOK=r.access_token; GEXP=Date.now()+(+r.expires_in||3600)*1000; $('#gEstado').textContent='✔ Conectado con Google.'; res(GTOK); },
+      error_callback:e=>rej({code:'g_auth',message:e&&e.type==='popup_closed'?'cerraste la ventana de Google':e&&e.type==='popup_failed_to_open'?'el navegador bloqueó la ventana de Google; permite ventanas emergentes para este sitio':(e&&(e.message||e.type))||'error desconocido'})});
+    tc.requestAccessToken({prompt:GTOK?'':'select_account'}); });
+}
+async function gFetch(url,tries=2){
+  for(let i=0;;i++){
+    const t=await gToken(i>0&&GTOK===null);
+    let r; try{ r=await fetch(url,{headers:{Authorization:'Bearer '+t}}); }catch(e){ if(i<tries){ await new Promise(z=>setTimeout(z,800)); continue; } throw {code:'g_http',status:0,message:'sin conexión'}; }
+    if(r.ok) return r;
+    if(r.status===401&&i<tries){ GTOK=null; continue; }
+    if((r.status===429||r.status>=500)&&i<tries){ await new Promise(z=>setTimeout(z,1000*(i+1)+Math.random()*500)); continue; }
+    let msg=''; try{ const j=await r.json(); msg=(j.error&&(j.error.message||j.error.status))||''; }catch{}
+    throw {code:'g_http',status:r.status,message:msg};
+  }
+}
+function gErr(e){ const c=e&&e.code;
+  if(c==='no_client_id') return 'Falta el Client ID de Google: pégalo arriba y vuelve a tocar "Traer fotos".';
+  if(c==='g_auth'){ const m=String(e.message||''); if(/origin|redirect_uri|idpiframe|invalid_client|unregistered/i.test(m)) return 'Google rechazó este sitio: en Google Cloud → Credenciales → tu ID de cliente, agrega '+location.origin+' en "Orígenes autorizados de JavaScript" ('+m.slice(0,120)+').'; if(/access_denied/i.test(m)) return 'No se dio el permiso. Si sale "acceso bloqueado", agrega tu correo como usuario de prueba en la pantalla de consentimiento de Google Cloud.'; return 'No se pudo entrar con Google: '+m.slice(0,160)+'.'; }
+  if(c==='g_http'){ const m=String(e.message||'');
+    if(e.status===404) return 'No encuentro esa carpeta/hoja, o la cuenta de Google que elegiste no tiene acceso a ella.';
+    if(e.status===403&&/has not been used|disabled|SERVICE_DISABLED/i.test(m)) return 'Falta activar la API en tu proyecto de Google Cloud (Google Drive API y, para la hoja, Google Sheets API): '+m.slice(0,140);
+    if(e.status===403) return 'Google negó el acceso: '+m.slice(0,160);
+    return 'Error de Google ('+(e.status||'red')+'): '+m.slice(0,160); }
+  return null; }
+async function gListar(id,path,out,msg){
+  let token='';
+  do{
+    const q=new URLSearchParams({q:`'${id}' in parents and trashed = false`,fields:'nextPageToken,files(id,name,mimeType,size,shortcutDetails)',pageSize:'1000',supportsAllDrives:'true',includeItemsFromAllDrives:'true'}); if(token) q.set('pageToken',token);
+    const p=await (await gFetch('https://www.googleapis.com/drive/v3/files?'+q)).json(); token=p.nextPageToken||'';
+    for(const f of (p.files||[])){
+      const sd=f.shortcutDetails, mt=sd?sd.targetMimeType:f.mimeType, fid=sd?sd.targetId:f.id;
+      if(mt==='application/vnd.google-apps.folder') await gListar(fid,path+'/'+f.name,out,msg);
+      else if(/^image\//.test(mt||'')||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name||'')){ out.push({id:fid,name:f.name,rel:path+'/'+f.name,mime:mt,size:+f.size||0}); msg(`Buscando fotos… ${out.length} encontradas`); }
+    }
+  }while(token);
+}
+async function gDescargar(f){ const r=await gFetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`); return await r.blob(); }
 $('#btnDrive').onclick=async()=>{ const b=$('#driveBox'); b.style.display=b.style.display==='none'?'':'none'; if(b.style.display===''){ $('#driveUrl').focus(); }
-  if(MCP===null){ try{ MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null; }catch{ MCP=null; }
-    if(!MCP) $('#driveMsg').textContent='Aquí (Vercel) no se puede leer el Drive directamente: eso solo funciona en la versión de claude.ai. En el Drive haz clic derecho en la carpeta → Descargar, descomprime el ZIP y usa "📁 Elegir carpeta".'; } };
+  if(!enClaude()){ gModo(); return; }
+  await getMCP(); if(!MCP) gModo(); };
 function folderId(s){ s=String(s||'').trim(); const m=s.match(/folders\/([A-Za-z0-9_-]{10,})/)||s.match(/[?&]id=([A-Za-z0-9_-]{10,})/)||s.match(/^([A-Za-z0-9_-]{20,})$/); return m?m[1]:''; }
-function driveErr(e){ const c=e&&e.code;
+function driveErr(e){ const c=e&&e.code; const g=gErr(e); if(g) return g;
   if(c==='server_not_connected') return 'Google Drive no está conectado en tu cuenta: agrégalo en claude.ai → Configuración → Conectores.';
   if(c==='needs_reauth') return 'Tu conexión con Google Drive expiró: reconéctala en claude.ai → Configuración → Conectores.';
   if(c==='approval_required'||c==='consent_required'||c==='not_in_manifest') return 'Falta tu permiso para que esta herramienta use Google Drive. Vuelve a intentarlo y elige "Permitir".';
@@ -631,20 +695,21 @@ async function listar(id,path,out,msg){
 $('#btnDriveGo').onclick=async()=>{
   const m=$('#driveMsg'), b=$('#btnDriveGo'); const id=folderId($('#driveUrl').value);
   if(!id){ m.textContent='Pega el enlace completo de la carpeta (debe contener /folders/…).'; return; }
-  if(!MCP){ try{ MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null; }catch{} }
-  if(!MCP){ m.textContent='La conexión con Google Drive no está disponible aquí. Abre la herramienta dentro de claude.ai con Google Drive conectado.'; return; }
+  const directo=!enClaude()||!(await getMCP());
+  if(directo){ gModo(); if(!gcid()){ m.textContent=gErr({code:'no_client_id'}); $('#gCid').focus(); return; } }
   b.disabled=true;
   try{
     let root='Drive';
-    try{ const meta=payloadOf(await gdCall('get_file_metadata',{fileId:id})); root=meta.title||meta.name||root; }catch(e){ if(e&&['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest','selection_required'].includes(e.code)) throw e; }
-    const list=[]; await listar(id,root,list,t=>m.textContent=t);
+    if(directo){ m.textContent='Conectando con Google…'; const meta=await (await gFetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,mimeType&supportsAllDrives=true`)).json(); root=meta.name||root; }
+    else try{ const meta=payloadOf(await gdCall('get_file_metadata',{fileId:id})); root=meta.title||meta.name||root; }catch(e){ if(e&&['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest','selection_required'].includes(e.code)) throw e; }
+    const list=[]; await (directo?gListar:listar)(id,root,list,t=>m.textContent=t);
     if(!list.length){ m.textContent='No encontré fotos en esa carpeta ni en sus subcarpetas.'; b.disabled=false; return; }
     const files=new Array(list.length); let done=0, fallos=0, i=0;
     const worker=async()=>{ while(i<list.length){ const k=i++; const f=list[k];
-      try{ const res=await gdCall('download_file_content',{fileId:f.id}); const blob=blobFrom(res,f.mime);
+      try{ const blob=directo?await gDescargar(f):blobFrom(await gdCall('download_file_content',{fileId:f.id}),f.mime);
         if(!blob) throw {code:'tool_error',message:'sin contenido'};
         const file=new File([blob],f.name,{type:blob.type||f.mime||'image/jpeg'}); file._rel=f.rel; files[k]=file;
-      }catch(e){ if(e&&['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest'].includes(e.code)) throw e; fallos++; }
+      }catch(e){ if(e&&(['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest','g_auth','no_client_id'].includes(e.code)||(e.code==='g_http'&&e.status===403))) throw e; fallos++; }
       done++; m.textContent=`Descargando fotos de Drive… ${done} de ${list.length}`+(fallos?` (${fallos} con error)`:''); } };
     await Promise.all([worker(),worker(),worker(),worker()]);
     const ok=files.filter(Boolean);
@@ -771,9 +836,10 @@ function tablaMd(txt){
 async function cargarHoja(){
   const url=$('#crSheet').value.trim(); lsSet('crSheet',url); const id=sheetId(url);
   if(!id){ crErr('Pega el enlace completo de la hoja (debe contener /d/…).'); return; }
-  if(!MCP){ try{ MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null; }catch{} }
-  if(!MCP){ crErr('La lectura de la hoja solo funciona dentro de claude.ai con Google Drive conectado. Fuera de claude.ai usa la opción 2 o 3.'); return; }
+  const directo=!enClaude()||!(await getMCP());
+  if(directo&&!gcid()){ crErr('Fuera de claude.ai, para leer la hoja pega primero tu Client ID de Google en "☁️ Desde Google Drive". También puedes usar la opción 2 o 3.'); return; }
   const m=$('#crMsg'); m.style.color=''; m.textContent='Leyendo la hoja…';
+  if(directo){ try{ const j=await (await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent('Registros')}`)).json(); crOk(filasDeTabla((j.values||[]).map(r=>r.map(x=>String(x??'')))),'hoja de Google'); }catch(e){ crErr(e&&e.message&&!e.code?e.message:driveErr(e)); } return; }
   try{ const res=await gdCall('read_file_content',{fileId:id}); const p=payloadOf(res);
     let txt=p.fileContent||''; if(!txt) for(const b of (res&&res.content)||[]) if(b.type==='text') txt+=b.text;
     try{ const j=JSON.parse(txt); if(j.fileContent) txt=j.fileContent; }catch{}
