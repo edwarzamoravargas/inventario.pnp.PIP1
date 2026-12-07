@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f5c46">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventario PNP">
+<title>Inventario PNP – Consulta de bienes</title>
+<style>
+  :root{
+    --bg:#f4f5f2; --card:#ffffff; --ink:#1d2320; --muted:#68716c; --line:#dfe3df;
+    --brand:#1f5c46; --brand-ink:#ffffff; --accent:#c9822b; --ok:#2e7d4f; --bad:#b3412f;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#141816; --card:#1d2220; --ink:#e8ece9; --muted:#9aa49e; --line:#2f3632;
+      --brand:#3f9c78; --brand-ink:#0d1a14; --accent:#e0a253; --ok:#5cbf86; --bad:#e2735f; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--brand);color:var(--brand-ink);padding:14px 16px 16px}
+  header h1{margin:0;font-size:18px;letter-spacing:.2px}
+  header p{margin:2px 0 0;font-size:13px;opacity:.85}
+  .stats{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .stat{background:rgba(255,255,255,.14);border-radius:10px;padding:6px 10px;font-size:13px}
+  .stat b{font-size:16px;display:block;font-variant-numeric:tabular-nums}
+  main{max-width:720px;margin:0 auto;padding:16px}
+  form.search{display:flex;gap:8px}
+  form.search input{flex:1;min-width:0;font-size:18px;padding:14px;border:1.5px solid var(--line);
+    border-radius:12px;background:var(--card);color:var(--ink);text-transform:uppercase}
+  form.search input:focus{outline:none;border-color:var(--brand)}
+  button{font:inherit;border:0;border-radius:12px;padding:12px 16px;cursor:pointer;font-weight:600}
+  .primary{background:var(--brand);color:var(--brand-ink)}
+  .ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+  .hint{color:var(--muted);font-size:13px;margin:8px 2px 0}
+  .list{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+  .row{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;
+    width:100%;color:var(--ink);font-weight:400;display:block}
+  .row .t{font-weight:600;font-size:14px}
+  .row .s{color:var(--muted);font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+  .card h2{margin:0 0 4px;font-size:17px}
+  .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:4px}
+  .tag.ok{border-color:var(--ok);color:var(--ok)}
+  .tag.bad{border-color:var(--bad);color:var(--bad)}
+  dl{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;margin:14px 0 0}
+  dt{color:var(--muted);font-size:13px;padding-top:2px}
+  dd{margin:0;font-weight:600;word-break:break-word}
+  .loc{background:color-mix(in srgb,var(--accent) 14%,transparent);border-left:4px solid var(--accent);
+    border-radius:8px;padding:10px 12px;margin-top:14px}
+  .loc small{color:var(--muted);display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+  .ask{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
+  .ask p{margin:0 0 10px;font-weight:600}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:12px}
+  .photos a{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
+  .photos img{width:100%;height:100%;object-fit:cover;display:block}
+  .msg{margin-top:10px;font-size:14px}
+  .msg.err{color:var(--bad)} .msg.ok{color:var(--ok)}
+  .empty{color:var(--muted);text-align:center;padding:24px 8px}
+  textarea{width:100%;font:inherit;border:1.5px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink);min-height:60px}
+  @media (max-width:480px){ dl{grid-template-columns:105px 1fr} }
+  main.wide{max-width:1100px}
+  .scanbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  .scanbar .chk{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+  .scanbar button{padding:10px 12px;font-size:14px}
+  .hint.err{color:var(--bad)}
+  .card.nf{border:2px solid var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--card));text-align:center}
+  .nf-t{color:var(--bad);font-weight:800;font-size:16px}
+  .nf-c{font-size:22px;font-weight:700;margin:6px 0;word-break:break-all;font-variant-numeric:tabular-nums}
+  #camView{width:100%;border-radius:10px;overflow:hidden}
+  #camView video{width:100%!important;border-radius:10px}
+  .amb{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+  .amb-h{font-weight:700;font-size:14px;margin-bottom:6px}
+  .amb-s2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media (max-width:640px){ .amb-s2{grid-template-columns:1fr} }
+  .amb select,.fi{font:inherit;font-size:15px;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%;min-width:0}
+  .warnb{margin-top:10px;border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--accent) 16%,transparent);border:1.5px solid var(--accent);font-size:14px}
+  .okb{margin-top:10px;border-radius:10px;padding:8px 12px;background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok);font-size:14px;font-weight:600}
+  .row.pend{border-left:4px solid var(--accent)} .row.warn{border-left:4px solid var(--bad);text-align:left}
+  .formg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px} .formg textarea,.formg input:first-child,.formg input:nth-child(2){grid-column:1/-1}
+  .bnav{display:none}
+  header .conn{font-size:12px;margin-top:4px;opacity:.9} header .conn.err{color:#ffd9a0}
+  @media (max-width:640px){
+    .tabs{display:none!important}
+    main{padding-bottom:84px}
+    header{padding:10px 14px 12px} header h1{font-size:16px} .stats{margin-top:8px} .stat{padding:4px 8px}
+    .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--line);
+      padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+    .bnav button{flex:1;background:none;color:var(--muted);padding:6px 2px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:10px}
+    .bnav button span{font-size:20px;line-height:1}
+    .bnav button.on{color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,transparent)}
+    .cv{height:240px}
+  }
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .kpi .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:2px}
+  .kpi .s{font-size:13px;color:var(--muted)}
+  .params{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+  .params label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .params input[type=number],.params input[type=date]{font:inherit;padding:8px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:120px}
+  .params label.chk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--ink)}
+  .banner{background:color-mix(in srgb,var(--accent) 16%,transparent);border:1px solid var(--accent);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:12px}
+  .chartbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+  .chartbox h3{margin:0 0 2px;font-size:15px}
+  .chartbox .sub{font-size:13px;color:var(--muted);margin-bottom:8px}
+  .cv{position:relative;height:300px}
+  table.t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+  table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  table.t th:first-child,table.t td:first-child{text-align:left}
+  table.t th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+  .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;min-width:80px}
+  .bar i{display:block;height:100%;border-radius:4px}
+  .scroll{overflow-x:auto}
+  .invrow{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:14px;color:var(--muted)}
+  .invrow input{flex:1;font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+  .viz{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#e34948;--plan:#8a8f8c;--grid:#e6e8e5}
+  @media (prefers-color-scheme: dark){ .viz{--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#0ca30c;--s7:#9085e9;--s8:#e66767;--plan:#8d948f;--grid:#2c322f} }
+  .invrow input.past{border-color:#d97706;background:#fff7ed}
+  .fi.auto{border-color:#16a34a;background:#f0fdf4}
+</style>
+</head>
+<body>
+<header>
+  <h1>Inventario HN PNP LNS</h1>
+  <p>Consulta por código interno, código SIGA o N° de serie · Base: Inventario General V1 + PIP 1 · Clasificación P/H/C/S/D/T/N</p>
+  <p class="conn" id="conn">Conectando…</p>
+  <div class="stats">
+    <div class="stat"><b id="sTotal">–</b>bienes en base</div>
+    <div class="stat"><b id="sDone">–</b>verificados</div>
+    <div class="stat"><b id="sToday">–</b>verificados hoy</div>
+    <div class="stat"><b id="sSob">–</b>no están en la base</div>
+  </div>
+</header>
+<main>
+  <div class="btns tabs" style="margin-bottom:12px">
+    <button class="ghost" type="button" id="tabBuscar">🔎 Buscar bien</button>
+    <button class="ghost" type="button" id="tabFotos">🖼️ Ver fotos registradas</button>
+    <button class="ghost" type="button" id="tabDash">📊 Dashboard de avance</button>
+  </div>
+  <div id="vBuscar">
+  <div class="invrow">Inventariador: <input id="inv" list="invList" placeholder="Tu nombre (ej. Inventariador 1)" autocomplete="off"></div>
+  <div class="invrow">📅 Fecha del registro: <input type="date" id="fechaReg" style="flex:0 1 170px"><button class="ghost" type="button" id="fechaHoy" style="display:none;padding:8px 10px;font-size:13px">Hoy</button></div>
+  <p class="hint" id="fechaNote" style="display:none;margin:-4px 0 10px;color:#b45309;font-weight:600"></p>
+  <datalist id="invList"><option>Inventariador 1</option><option>Inventariador 2</option><option>Inventariador 3</option><option>Inventariador 4</option></datalist>
+  <div class="amb">
+    <div class="amb-h">📍 Estoy en:</div>
+    <div class="amb-s2"><select id="selUpss" aria-label="UPSS"></select><select id="selServ" aria-label="Servicio o ambiente"></select></div>
+    <div id="ambManual" style="display:none;margin-top:8px">
+      <div class="amb-s2"><input class="fi" id="ambUpssTxt" placeholder="UPSS / zona (opcional)" autocapitalize="characters" list="ambLugaresList"><input class="fi" id="ambServTxt" placeholder="Nombre del lugar o ambiente" autocapitalize="characters" list="ambLugaresList"></div>
+      <datalist id="ambLugaresList"></datalist>
+      <button class="primary" id="ambOk" type="button" style="margin-top:8px;width:100%">✔ Usar este lugar</button>
+    </div>
+    <div class="hint" id="ambStat" style="margin:6px 0 0"></div>
+    <button class="ghost" id="btnAmb" type="button" style="margin-top:8px;display:none">📋 Ver bienes de este ambiente</button>
+  </div>
+  <div id="ambPanel" style="display:none;margin-bottom:10px"></div>
+  <div class="scanbar">
+    <label class="chk"><input type="checkbox" id="scanMode"> 🔫 Modo pistola lectora</label>
+    <button class="ghost" type="button" id="btnCamLive">📷 Escanear con cámara</button>
+    <button class="ghost" type="button" id="btnCamPhoto">🖼️ Foto del código</button>
+    <input type="file" id="camFile" accept="image/*" capture="environment" style="display:none">
+  </div>
+  <p class="hint" id="scanHint" style="display:none">🔫 Modo pistola activo: dispara a la etiqueta; la ficha aparece sola, suena un pitido y el cursor vuelve al buscador.</p>
+  <div id="camBox" class="card" style="display:none;margin:0 0 10px"><div id="camView"></div><button id="camClose" class="ghost" type="button" style="margin-top:8px;width:100%">Cerrar cámara</button></div>
+  <p class="hint" id="camMsg"></p>
+  <form class="search" id="f">
+    <input id="q" autocomplete="off" autocapitalize="characters" placeholder="Ej. P020044074648390" aria-label="Código o serie">
+    <button class="primary" type="submit">Buscar</button>
+  </form>
+  <p class="hint" id="hint">Escribe el código completo o una parte (mín. 3 caracteres).</p>
+  <div id="out"></div>
+  </div>
+  <div id="vFotos" style="display:none">
+    <input id="fq" placeholder="Filtrar por código, serie, descripción o ubicación" style="width:100%;font-size:16px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)">
+    <div class="btns" style="margin-top:10px">
+      <a class="ghost" id="folderLink" href="#" target="_blank" rel="noopener" style="text-decoration:none;border-radius:12px;padding:12px 16px;font-weight:600;border:1.5px solid var(--line);color:var(--ink)">📁 Abrir carpeta en Google Drive</a>
+    </div>
+    <p class="hint" id="gInfo">Cargando…</p>
+    <div id="gal" class="list"></div>
+  </div>
+  <div id="vDash" class="viz" style="display:none">
+    <div class="params">
+      <label>Inventariadores<input type="number" id="pN" min="1" max="20" value="4"></label>
+      <label>Meta por inventariador / día<input type="number" id="pM" min="1" value="100"></label>
+      <label>Fecha de inicio<input type="date" id="pI"></label>
+      <label class="chk"><input type="checkbox" id="pS" checked> Se trabaja sábados</label>
+      <label class="chk"><input type="checkbox" id="pSim"> Ver simulación</label>
+    </div>
+    <div id="simBanner" class="banner" style="display:none">⚠️ <b>Datos simulados</b> de 4 inventariadores para ver cómo se comportará el dashboard. Desmarca "Ver simulación" para ver el avance real registrado en la app.</div>
+    <div class="kpis" id="kpis"></div>
+    <div class="chartbox"><h3>Bienes verificados por día</h3><div class="sub" id="sub1"></div><div class="cv"><canvas id="c1" role="img" aria-label="Bienes verificados por día, por inventariador"></canvas></div></div>
+    <div class="chartbox"><h3>Avance acumulado: real vs. planificado</h3><div class="sub" id="sub2"></div><div class="cv"><canvas id="c2" role="img" aria-label="Avance acumulado real frente al plan"></canvas></div></div>
+    <div class="chartbox"><h3>Rendimiento por inventariador</h3><div class="sub" id="sub3"></div><div class="scroll"><table class="t" id="tInv"></table></div></div>
+    <div class="chartbox"><h3>Detalle diario</h3><div class="sub">Bienes verificados por día y cumplimiento de la meta del equipo.</div><div class="scroll"><table class="t" id="tDay"></table></div></div>
+  </div>
+</main>
+
+<nav class="bnav" aria-label="Secciones">
+  <button type="button" data-v="b"><span>🔎</span>Buscar</button>
+  <button type="button" data-v="f"><span>🖼️</span>Fotos</button>
+  <button type="button" data-v="d"><span>📊</span>Avance</button>
+</nav>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>window.LIVE_CAM=true;</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>

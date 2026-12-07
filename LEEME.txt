@@ -1,0 +1,9 @@
+INVENTARIO HN PNP LNS — PAQUETE PARA VERCEL
+Sube a GitHub TODO lo que hay dentro de esta carpeta (vercel.json, public y este LEEME) y luego importa el repositorio en Vercel.
+
+Direcciones una vez publicado (cambia TU-DOMINIO por el que te dé Vercel):
+  App de campo (registrar en el celular) ... https://TU-DOMINIO.vercel.app
+  Renombrar fotos (PC) ..................... https://TU-DOMINIO.vercel.app/renombrar
+  Digitación de códigos (PC) ............... https://TU-DOMINIO.vercel.app/digitar#api=URL_EXEC_DIGITACION
+
+La app de campo ya está conectada a tu hoja "INVENTARIO PNP - REGISTRO PIP 1": se puede registrar de inmediato.

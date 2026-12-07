@@ -1,0 +1,16 @@
+{
+  "name": "Inventario PNP · PIP 1",
+  "short_name": "Inventario PNP",
+  "description": "Consulta de bienes, registro fotográfico y avance del inventario PIP 1",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f5f2",
+  "theme_color": "#1f5c46",
+  "lang": "es-PE",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

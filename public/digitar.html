@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Digitación de códigos · Inventario HN PNP LNS</title>
+<style>
+:root{--g:#1e5631;--g2:#e8f1ea;--ink:#1c2420;--mut:#5c6b62;--line:#d5ddd8;--bad:#b3261e;--warn:#9a6700;--bg:#f5f7f5;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--g);color:#fff;padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600}header .sp{flex:1}header .pill{background:rgba(255,255,255,.15);border-radius:20px;padding:3px 10px;font-size:13px}
+main{padding:14px;max-width:1500px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+#vis{position:relative;height:calc(100vh - 140px);min-height:420px;background:#111;border-radius:12px;overflow:hidden;cursor:grab;touch-action:none}
+#vis img{position:absolute;left:50%;top:50%;max-width:none;transform-origin:center;user-select:none;-webkit-user-drag:none}
+#vis .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:15px;text-align:center;padding:20px}
+.tools{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.tools button{background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer}
+label{font-size:13px;color:var(--mut);display:block;margin:10px 0 4px}
+input[type=text],input[type=password]{width:100%;font:600 20px/1.2 ui-monospace,Consolas,monospace;padding:10px;border:2px solid var(--line);border-radius:10px;text-transform:uppercase}
+input.small{font:15px system-ui;text-transform:none}
+input:focus{outline:none;border-color:var(--g)}
+button{font:inherit;border-radius:10px;padding:9px 12px;border:1.5px solid var(--line);background:#fff;cursor:pointer}
+button.p{background:var(--g);color:#fff;border-color:var(--g);font-weight:600}button:disabled{opacity:.5;cursor:default}
+.acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.acc .full{grid-column:1/-1}
+.sug{display:block;width:100%;text-align:left;margin-top:6px;background:var(--g2);border-color:#b9d3bf}
+.sug b{font-family:ui-monospace,Consolas,monospace}.sug small{display:block;color:var(--mut)}
+.info{font-size:13px;color:var(--mut)}.info b{color:var(--ink)}
+.res{margin-top:6px;font-size:14px;min-height:40px;padding:8px;border-radius:8px;background:var(--bg)}
+.res.ok{background:#e6f4ea;color:#14532d}.res.warn{background:#fff4d6;color:var(--warn)}.res.bad{background:#fde8e7;color:var(--bad)}
+.txt{font-size:12px;color:var(--mut);background:var(--bg);border-radius:8px;padding:6px 8px;margin-top:6px;max-height:70px;overflow:auto}
+.bar{height:8px;background:#dfe7e1;border-radius:4px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--g)}
+kbd{font:12px ui-monospace,monospace;background:#eef1ef;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--ink)}
+button.p kbd{background:rgba(255,255,255,.2);border-color:transparent;color:#fff}
+#login{max-width:440px;margin:40px auto}
+.hint{font-size:12.5px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+</style>
+</head>
+<body>
+<header><h1>✍️ Digitación de códigos · Inventario HN PNP LNS</h1><span class="sp"></span>
+  <span class="pill" id="hDig"></span><span class="pill" id="hAv">—</span><button id="btnSalir" style="padding:4px 10px;display:none">Salir</button></header>
+<main>
+  <div id="login" class="card">
+    <h2 style="margin-top:0">Ingresar</h2>
+    <p class="hint">Verás una a una las fotos en las que no se pudo leer el código. Escribe el código de la etiqueta y pulsa Enter.</p>
+    <label>Tu nombre</label><input id="lgNom" class="small" type="text" placeholder="Nombre y apellido">
+    <label>Clave</label><input id="lgKey" class="small" type="password" placeholder="Clave de digitación">
+    <div id="lgApiBox"><label>Dirección del servicio (te la da el coordinador)</label><input id="lgApi" class="small" type="text" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <p class="res bad" id="lgErr" style="display:none"></p>
+    <button class="p" id="lgBtn" style="margin-top:12px;width:100%">Empezar</button>
+  </div>
+
+  <div id="app" class="grid" style="display:none">
+    <div id="vis"><div class="msg" id="visMsg">Cargando…</div><img id="img" alt="">
+      <div class="tools"><button data-z="1.25" title="Acercar">＋</button><button data-z="0.8" title="Alejar">－</button><button id="rot" title="Girar">⟳</button><button id="fit" title="Ajustar">⤢</button><a id="lnk" target="_blank" rel="noopener"><button title="Abrir en Drive">↗ Drive</button></a></div>
+    </div>
+    <div class="card">
+      <div class="info" id="info"></div>
+      <div class="txt" id="txt" style="display:none"></div>
+      <div id="sugs"></div>
+      <label>Código de la etiqueta (interno o SIGA)</label>
+      <input id="cod" type="text" autocomplete="off" spellcheck="false" placeholder="P0100…">
+      <div class="res" id="res">Escribe el código que ves en la etiqueta.</div>
+      <div class="acc">
+        <button class="p full" id="bGuardar">💾 Guardar código <kbd>Enter</kbd></button>
+        <button id="bSinEt" title="La foto no muestra ninguna etiqueta legible">🚫 Sin etiqueta visible <kbd>F2</kbd></button>
+        <button id="bSinSt" title="El bien no tiene sticker de código">🏷️ Bien sin sticker <kbd>F3</kbd></button>
+        <button id="bNoBien" title="No es un bien (foto del ambiente, documento, repetida…)">❌ No es un bien <kbd>F4</kbd></button>
+        <button id="bSaltar" title="Dejarla para después (no se guarda nada)">⏭️ Saltar <kbd>F8</kbd></button>
+        <button class="full" id="bAtras">← Volver a la foto anterior para corregir</button>
+      </div>
+      <div style="margin-top:14px" class="info"><span id="pos"></span><div class="bar"><i id="barI" style="width:0"></i></div></div>
+      <details style="margin-top:12px"><summary class="info" style="cursor:pointer">📊 Avance general</summary><div id="avance" class="info" style="margin-top:8px">—</div></details>
+      <p class="hint" style="margin-top:12px"><kbd>Alt</kbd>+<kbd>1</kbd> usa el código sugerido de la foto anterior · <kbd>Alt</kbd>+<kbd>2</kbd> el de la siguiente · rueda del mouse = zoom · arrastra para mover.</p>
+    </div>
+  </div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const ls=(k,d='')=>{try{return localStorage.getItem(k)||d}catch{return d}}, lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+const norm=s=>String(s||'').toUpperCase().replace(/[\s\-_.,/]/g,'');
+const LETRA={P:'P – PIP 1',H:'H – HISTÓRICO',C:'C – CAJA CHICA',S:'S – SOBRANTE',D:'D – DONADO',T:'T – TRANSFERIDO',N:'N – NUEVO O/C'};
+let API='', KEY='', DIG='', ITEMS=[], IDX=0, HIST=[], BLOQ='', CACHE=new Map(), BASE=null;
+
+// API desde #api=… del enlace o lo guardado
+(function(){ const m=location.hash.match(/api=([^&]+)/); if(m){ lsSet('digApi',decodeURIComponent(m[1])); history.replaceState(null,'',location.pathname); }
+  const k=location.hash.match(/k=([^&]+)/); if(k) lsSet('digKey',decodeURIComponent(k[1])); })();
+$('#lgApi').value=ls('digApi'); $('#lgNom').value=ls('digNom'); $('#lgKey').value=ls('digKey');
+if(ls('digApi')) $('#lgApiBox').style.display='none';
+
+// base de bienes (la misma de la app de campo) para mostrar la descripción
+const BY=new Map();
+fetch('bienes.json').then(r=>r.json()).then(R=>{ R.forEach(r=>{ if(r[1]) BY.set(norm(r[1]),r); if(r[2]) BY.set(norm(r[2]),r); }); BASE=true; validar(); }).catch(()=>{ BASE=false; });
+function buscar(c){ c=norm(c); if(!c) return null; return BY.get(c)||null; }
+function tipoDe(c,r){ if(r&&!r[1]) return LETRA.P; return LETRA[norm(r?r[1]:c)[0]]||'OTRO – POR REVISAR'; }
+
+async function api(params){ const u=API+(API.includes('?')?'&':'?')+new URLSearchParams({k:KEY,...params}); const r=await fetch(u,{cache:'no-store'}); return r.json(); }
+async function post(b){ const r=await fetch(API,{method:'POST',body:JSON.stringify({k:KEY,dig:DIG,...b})}); return r.json(); }
+
+$('#lgBtn').onclick=async()=>{
+  DIG=$('#lgNom').value.trim(); KEY=$('#lgKey').value.trim(); API=($('#lgApi').value||ls('digApi')).trim();
+  const err=t=>{ $('#lgErr').textContent=t; $('#lgErr').style.display=''; };
+  if(DIG.length<3) return err('Escribe tu nombre.'); if(!KEY) return err('Escribe la clave.'); if(!/^https:\/\/script\.google/.test(API)){ $('#lgApiBox').style.display=''; return err('Falta la dirección del servicio.'); }
+  $('#lgBtn').disabled=true; $('#lgBtn').textContent='Conectando…';
+  try{ const j=await api({action:'avance'}); if(!j.ok) throw new Error(j.error);
+    lsSet('digNom',DIG); lsSet('digKey',KEY); lsSet('digApi',API);
+    $('#login').style.display='none'; $('#app').style.display=''; $('#hDig').textContent='👤 '+DIG; $('#btnSalir').style.display='';
+    pintarAvance(j); await nuevoLote();
+  }catch(e){ err('No se pudo conectar: '+(e.message||e)); $('#lgBtn').disabled=false; $('#lgBtn').textContent='Empezar'; }
+};
+$('#btnSalir').onclick=()=>{ location.reload(); };
+
+async function nuevoLote(){
+  $('#visMsg').style.display=''; $('#visMsg').textContent='Pidiendo un lote de fotos…'; $('#img').style.display='none';
+  const j=await api({action:'lote',dig:DIG});
+  if(!j.ok){ $('#visMsg').textContent='Error: '+j.error; return; }
+  if(!j.items.length){ $('#visMsg').textContent='🎉 No quedan fotos pendientes. ¡Gracias!'; return; }
+  ITEMS=j.items; IDX=0; BLOQ=`Lote ${j.bloque} de ${j.bloques}`; mostrar();
+}
+async function fotoB64(id){
+  if(CACHE.has(id)) return CACHE.get(id);
+  const p=api({action:'foto',id}).then(j=>{ if(!j.ok) throw new Error(j.error); return 'data:'+j.mime+';base64,'+j.b64; });
+  CACHE.set(id,p); p.catch(()=>CACHE.delete(id)); return p;
+}
+function cur(){ return ITEMS[IDX]; }
+async function mostrar(){
+  const x=cur(); if(!x){ await nuevoLote(); return; }
+  $('#pos').textContent=`${BLOQ} · foto ${IDX+1} de ${ITEMS.length}`; $('#barI').style.width=(IDX/ITEMS.length*100)+'%';
+  $('#info').innerHTML=`<b>${esc(x.inv)}</b> · día ${esc(x.dia)} · ${esc(x.amb)}<br>${esc(x.arch)} · <b>${esc(x.est)}</b>`;
+  $('#lnk').href='https://drive.google.com/file/d/'+x.id+'/view';
+  const t=(x.txt||'').trim(); $('#txt').style.display=t?'':'none'; $('#txt').textContent=t?'Texto que se alcanzó a leer: '+t:'';
+  const S=$('#sugs'); S.innerHTML='';
+  [['Alt+1','Mismo bien que la foto anterior',x.ant],['Alt+2','Mismo bien que la foto siguiente',x.sig],['','Código leído (verificar)',x.leido]].forEach(([k,l,c])=>{ if(!c) return;
+    const r=buscar(c); const b=document.createElement('button'); b.className='sug'; b.innerHTML=`${l}: <b>${esc(c)}</b> ${k?'<kbd>'+k+'</kbd>':''}<small>${r?esc(r[3]):'no está en la base'}</small>`;
+    b.onclick=()=>{ $('#cod').value=c; validar(); $('#cod').focus(); }; S.append(b); });
+  $('#cod').value=''; validar(); $('#cod').focus();
+  $('#visMsg').style.display=''; $('#visMsg').textContent='Cargando foto…'; $('#img').style.display='none';
+  try{ const src=await fotoB64(x.id); if(cur()!==x) return; const im=$('#img'); im.onload=()=>{ $('#visMsg').style.display='none'; im.style.display=''; R=0; ajustar(); }; im.src=src; }
+  catch(e){ if(cur()===x) $('#visMsg').textContent='No se pudo cargar la foto ('+(e.message||e)+'). Ábrela con el botón ↗ Drive.'; }
+  const n=ITEMS[IDX+1]; if(n) fotoB64(n.id).catch(()=>{}); const n2=ITEMS[IDX+2]; if(n2) fotoB64(n2.id).catch(()=>{});
+}
+function esc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function validar(){
+  const v=norm($('#cod').value), R=$('#res'); R.className='res';
+  if(!v){ R.textContent='Escribe el código que ves en la etiqueta.'; return null; }
+  if(BASE===null){ R.textContent='Cargando la base…'; return null; }
+  const r=buscar(v);
+  if(r){ R.className='res ok'; R.innerHTML=`✔ <b>${esc(r[3])}</b><br>${esc(tipoDe(v,r))} · ${esc(r[9]||'')} / ${esc(r[8]||'')}`; return r; }
+  if(!/^[PHCSDTN0-9]/.test(v)){ R.className='res bad'; R.textContent='El código debe empezar con P, H, C, S, D, T, N o ser un código SIGA numérico.'; return null; }
+  R.className='res warn'; R.innerHTML=`⚠ Este código <b>no está en la base</b> (${esc(tipoDe(v,null))}). Revisa que esté bien escrito; si es correcto, guárdalo igual.`; return null;
+}
+$('#cod').addEventListener('input',validar);
+
+async function guardar(accion){
+  const x=cur(); if(!x) return; let codigo='', desc='', tipo='';
+  if(accion==='CODIGO'){ codigo=norm($('#cod').value); if(!codigo){ $('#cod').focus(); return; }
+    if(!/^[PHCSDTN0-9]/.test(codigo)){ validar(); return; } const r=buscar(codigo); desc=r?r[3]:'NO ESTÁ EN LA BASE'; tipo=tipoDe(codigo,r); }
+  const btns=[...document.querySelectorAll('.acc button')]; btns.forEach(b=>b.disabled=true);
+  try{ const j=await post({n:x.n,id:x.id,archivo:x.arch,inv:x.inv,amb:x.amb,accion,codigo,desc,tipo}); if(!j.ok) throw new Error(j.error);
+    HIST.push(IDX); IDX++; if(accion==='CODIGO'){ ITEMS.slice(IDX).forEach(y=>{ if(!y.ant&&y.amb===x.amb) y.ant=codigo; }); if(ITEMS[IDX]&&ITEMS[IDX].amb===x.amb) ITEMS[IDX].ant=codigo; }
+    if(IDX>=ITEMS.length){ api({action:'avance'}).then(pintarAvance).catch(()=>{}); await nuevoLote(); } else mostrar();
+  }catch(e){ alert('No se guardó: '+(e.message||e)+'\nRevisa tu conexión e inténtalo otra vez.'); }
+  finally{ btns.forEach(b=>b.disabled=false); }
+}
+$('#bGuardar').onclick=()=>guardar('CODIGO');
+$('#bSinEt').onclick=()=>guardar('SIN ETIQUETA VISIBLE');
+$('#bSinSt').onclick=()=>guardar('BIEN SIN STICKER');
+$('#bNoBien').onclick=()=>guardar('NO ES UN BIEN');
+$('#bSaltar').onclick=()=>{ IDX++; if(IDX>=ITEMS.length) nuevoLote(); else mostrar(); };
+$('#bAtras').onclick=()=>{ if(IDX>0){ IDX--; mostrar(); } };
+document.addEventListener('keydown',e=>{
+  if($('#app').style.display==='none') return;
+  if(e.key==='Enter'&&document.activeElement===$('#cod')){ e.preventDefault(); guardar('CODIGO'); }
+  else if(e.key==='F2'){ e.preventDefault(); guardar('SIN ETIQUETA VISIBLE'); }
+  else if(e.key==='F3'){ e.preventDefault(); guardar('BIEN SIN STICKER'); }
+  else if(e.key==='F4'){ e.preventDefault(); guardar('NO ES UN BIEN'); }
+  else if(e.key==='F8'){ e.preventDefault(); $('#bSaltar').click(); }
+  else if(e.altKey&&(e.key==='1'||e.key==='2')){ e.preventDefault(); const x=cur(); const c=e.key==='1'?x&&x.ant:x&&x.sig; if(c){ $('#cod').value=c; validar(); } }
+});
+function pintarAvance(j){ if(!j||!j.ok) return;
+  $('#hAv').textContent=`✔ ${j.hechos.toLocaleString('es-PE')} de ${j.total.toLocaleString('es-PE')} · faltan ${j.faltan.toLocaleString('es-PE')}`;
+  const rows=Object.entries(j.porDigitador).sort((a,b)=>b[1].total-a[1].total).map(([d,o])=>`<tr><td>${esc(d)}</td><td>${o.hoy}</td><td>${o.total}</td></tr>`).join('');
+  const acc=Object.entries(j.porAccion).map(([a,n])=>`${esc(a)}: <b>${n}</b>`).join(' · ');
+  $('#avance').innerHTML=`<table><tr><th>Digitador</th><th>Hoy</th><th>Total</th></tr>${rows||'<tr><td colspan=3>Aún nadie</td></tr>'}</table><p>${acc}</p>`; }
+
+// visor: zoom, mover, girar
+let Z=1,R=0,TX=0,TY=0; const IM=$('#img'), V=$('#vis');
+function aplicar(){ IM.style.transform=`translate(calc(-50% + ${TX}px),calc(-50% + ${TY}px)) rotate(${R}deg) scale(${Z})`; }
+function ajustar(){ const w=IM.naturalWidth,h=IM.naturalHeight, rot=R%180!==0; const vw=V.clientWidth,vh=V.clientHeight;
+  Z=Math.min(vw/(rot?h:w),vh/(rot?w:h))*0.98; TX=TY=0; IM.style.width=w+'px'; aplicar(); }
+document.querySelectorAll('.tools [data-z]').forEach(b=>b.onclick=()=>{ Z*=+b.dataset.z; aplicar(); });
+$('#rot').onclick=()=>{ R=(R+90)%360; ajustar(); }; $('#fit').onclick=()=>{ R=0; ajustar(); };
+V.addEventListener('wheel',e=>{ e.preventDefault(); Z*=e.deltaY<0?1.15:0.87; aplicar(); },{passive:false});
+let drag=null; V.addEventListener('pointerdown',e=>{ if(e.target.closest('.tools')) return; drag={x:e.clientX-TX,y:e.clientY-TY}; V.setPointerCapture(e.pointerId); V.style.cursor='grabbing'; });
+V.addEventListener('pointermove',e=>{ if(!drag) return; TX=e.clientX-drag.x; TY=e.clientY-drag.y; aplicar(); });
+V.addEventListener('pointerup',()=>{ drag=null; V.style.cursor='grab'; $('#cod').focus(); });
+window.addEventListener('resize',()=>{ if(IM.naturalWidth) ajustar(); });
+</script>
+</body>
+</html>

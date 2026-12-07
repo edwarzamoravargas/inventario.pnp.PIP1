@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base href="/renombrar/">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renombrar fotos – Inventario PNP</title>
+<style>
+  :root{--bg:#f4f5f2;--card:#fff;--ink:#1d2320;--muted:#68716c;--line:#dfe3df;--brand:#1f5c46;--brand-ink:#fff;--accent:#c9822b;--ok:#2e7d4f;--bad:#b3412f;--info:#2a78d6}
+  @media (prefers-color-scheme: dark){:root{--bg:#141816;--card:#1d2220;--ink:#e8ece9;--muted:#9aa49e;--line:#2f3632;--brand:#3f9c78;--brand-ink:#0d1a14;--accent:#e0a253;--ok:#5cbf86;--bad:#e2735f;--info:#5a9cf0}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--brand);color:var(--brand-ink);padding:14px 18px}
+  header h1{margin:0;font-size:18px} header p{margin:2px 0 0;font-size:13px;opacity:.85}
+  main{max-width:1200px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  h2{font-size:16px;margin:0 0 8px}
+  .steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .step{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--muted)}
+  .step b{display:block;color:var(--ink);font-size:14px}
+  .step.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+  .step.done b::after{content:" ✔";color:var(--ok)}
+  button,.btn{font:inherit;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;font-weight:600;display:inline-block}
+  .primary{background:var(--brand);color:var(--brand-ink)} .ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .hint{color:var(--muted);font-size:13px}
+  .bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 4px}
+  .bar i{display:block;height:100%;background:var(--brand);width:0;transition:width .2s}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+  .kpi.sel{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+  .kpi .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+  .kpi .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+  .folder{margin-top:14px;font-weight:700;font-size:14px;padding:6px 0;border-bottom:2px solid var(--line)}
+  .tbl{width:100%;border-collapse:collapse;font-size:13px}
+  .tbl td,.tbl th{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle;text-align:left}
+  .tbl th{font-size:11px;text-transform:uppercase;color:var(--muted)}
+  .tbl img{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in;background:var(--line)}
+  .tbl input{font:inherit;font-size:13px;width:100%;min-width:150px;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+  .tbl input.man{border-color:var(--info)}
+  .old{color:var(--muted);word-break:break-all;max-width:220px}
+  .new{font-weight:600;word-break:break-word}
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .t-ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+  .t-sob{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+  .t-bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+  .t-ok2{background:color-mix(in srgb,#2a78d6 14%,transparent);color:#2a78d6}
+  .t-new{background:color-mix(in srgb,#8a5cd6 16%,transparent);color:#8a5cd6}
+  .t-inf{background:color-mix(in srgb,var(--info) 15%,transparent);color:var(--info)}
+  .src{font-size:11px;color:var(--muted)}
+  .scroll{overflow-x:auto}
+  .tbl img{width:var(--th,64px);height:var(--th,64px)}
+  #viewer{position:fixed;inset:0;background:#0b0d0c;display:none;z-index:30;color:#eef2ef;user-select:none}
+  #viewer.on{display:block}
+  #vStage{position:absolute;inset:52px 0 96px 0;overflow:hidden;touch-action:none;cursor:grab}
+  #vStage.drag{cursor:grabbing}
+  #vImg{position:absolute;left:50%;top:50%;transform-origin:center center;max-width:none;max-height:none;will-change:transform;image-orientation:from-image}
+  .vbar{position:absolute;left:0;right:0;display:flex;align-items:center;gap:6px;padding:8px 10px;background:rgba(20,24,22,.92)}
+  .vbar.top{top:0;height:52px}
+  .vbar.bot{bottom:0;min-height:96px;flex-wrap:wrap;align-content:center}
+  .vbar button{background:#2a302d;color:#eef2ef;border:1px solid #3a423e;border-radius:9px;padding:8px 11px;font-weight:700;font-size:15px;min-width:40px}
+  .vbar button:hover{background:#36403b}
+  .vbar .sp{flex:1}
+  .vcount{font-size:13px;color:#b9c3bd;white-space:nowrap}
+  .vinfo{flex:1;min-width:220px;font-size:13px;line-height:1.35}
+  .vinfo b{font-size:15px;color:#fff}
+  .vinfo .o{color:#9aa49e;word-break:break-all}
+  .vcode{display:flex;gap:6px;align-items:center}
+  .vcode input{font:inherit;font-size:16px;padding:9px 10px;border-radius:9px;border:1.5px solid #4a5550;background:#161a18;color:#fff;width:230px;font-variant-numeric:tabular-nums}
+  .vzoom{font-size:12px;color:#b9c3bd;min-width:46px;text-align:center}
+  .navbtn{position:absolute;top:50%;transform:translateY(-50%);z-index:2;background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:50%;width:48px;height:48px;font-size:24px;cursor:pointer}
+  .navbtn.l{left:10px} .navbtn.r{right:10px}
+  .thsize{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+  @media (max-width:640px){ .vbar.top .hide-m{display:none} .vcode input{width:160px} }
+  .opts{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:10px}
+  .opts label{display:flex;gap:6px;align-items:center}
+  @media (max-width:700px){ .tbl .old,.tbl th.oldh{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>📷 Renombrar fotos por código · Inventario HN PNP LNS</h1>
+  <p>Lee el código de barras de cada foto, lo busca en el Inventario General V1 y renombra las fotos con código y descripción.</p>
+</header>
+<main>
+  <div class="steps">
+    <div class="step on" id="st1"><b>1. Elegir carpeta</b>Una carpeta con las subcarpetas de cada inventariador y ambiente</div>
+    <div class="step" id="st2"><b>2. Leer códigos</b>Barras, nombre del archivo o de la carpeta</div>
+    <div class="step" id="st3"><b>3. Revisar</b>Corrige a mano lo que no se pudo leer</div>
+    <div class="step" id="st4"><b>4. Descargar</b>ZIP con las fotos renombradas + reporte</div>
+  </div>
+
+  <div class="card" id="cardIn">
+    <h2>1. Elige el lote de fotos</h2>
+    <div class="row">
+      <label class="btn primary">📁 Elegir carpeta<input type="file" id="inDir" webkitdirectory directory multiple hidden></label>
+      <label class="btn ghost">🖼️ Elegir fotos sueltas<input type="file" id="inFiles" accept="image/*" multiple hidden></label>
+      <button class="ghost" id="btnDrive" type="button">☁️ Desde Google Drive</button>
+      <button class="ghost" id="btnDemo" type="button">🧪 Simular con lote de ejemplo (43 fotos reales del 16/11)</button>
+    </div>
+    <div id="driveBox" class="card" style="display:none;margin:12px 0 0;background:var(--bg)">
+      <b>Traer fotos desde una carpeta de Google Drive</b>
+      <p class="hint" style="margin:4px 0 8px">Pega el enlace de la carpeta del día (por ejemplo <i>Inventario Lunes 16-11</i>). Se recorren todas sus subcarpetas (inventariador → ambiente) y se usan solo las fotos. Usa tu conexión de Google Drive de claude.ai; la primera vez te pedirá permiso.</p>
+      <div class="row"><input id="driveUrl" placeholder="https://drive.google.com/drive/folders/…" style="flex:1;min-width:240px;font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)">
+      <button class="primary" id="btnDriveGo" type="button">Traer fotos</button></div>
+      <p class="hint" id="driveMsg"></p>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="optInherit" checked> La foto que sigue a una etiqueta (foto general del bien) toma su código</label>
+      <label><input type="checkbox" id="optDesc" checked> Agregar la descripción al nombre</label>
+    </div>
+    <div class="opts">
+      <label>📅 Fecha de corte (opcional): <input type="date" id="corte" style="font:inherit;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)"></label>
+      <span class="hint" style="margin:0">Se usan solo las fotos de carpetas con fecha hasta ese día. Reconoce carpetas como <i>21-11-2026</i>, <i>21.11.26</i>, <i>21_11_26</i>, <i>21 Nov</i> o <i>Farmacia 18_11_26</i>.</span>
+    </div>
+    <p class="hint"><b>Base:</b> Inventario_General_HPNP_2026_V1 (42,847 bienes) + listado PIP 1 valorizado (12,280 bienes, para el metrado y el valor). <b>Clasificación por la letra del código:</b> P = PIP 1 · H = Histórico · C = Compra por caja chica · S = Bien sobrante · D = Donado · T = Transferido · N = Bien nuevo O/C. Si el código no está en la base V1 se marca <b>no está en la base</b>.</p>
+    <p class="hint">Las fotos no salen de tu equipo: todo se procesa en el navegador. Tus archivos originales no se modifican; se descarga una copia renombrada.</p>
+  </div>
+
+  <div class="card" id="cardProg" style="display:none">
+    <h2>2. Leyendo códigos…</h2>
+    <div class="bar"><i id="pBar"></i></div>
+    <div class="hint" id="pTxt"></div>
+  </div>
+
+  <div id="cardRes" style="display:none">
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">3. Revisa y corrige</h2>
+        <div class="row">
+          <button class="primary" id="btnZip" type="button">⬇️ Descargar ZIP renombrado</button>
+          <button class="ghost" id="btnCorte" type="button">📈 Estado al corte (CSV)</button>
+          <button class="ghost" id="btnTipo" type="button">📊 Resumen por tipo (CSV)</button>
+          <button class="ghost" id="btnCsv" type="button">📋 Registro de bienes (CSV)</button>
+          <button class="ghost" id="btnCruce" type="button">🔗 Cruce con campo (CSV)</button>
+          <button class="ghost" id="btnReset" type="button">↺ Otro lote</button>
+        </div>
+      </div>
+      <div class="row" id="viewTabs" style="margin:6px 0 4px"></div>
+      <p class="hint" id="dlMsg">Si una foto dice <b>SIN ETIQUETA</b> es porque no se pudo leer su código: mírala (toca la miniatura) y, si tiene etiqueta, escribe el código; el nombre se actualiza solo.</p>
+      <div id="out"></div>
+    </div>
+  </div>
+</main>
+<div id="viewer" aria-modal="true" role="dialog">
+  <div class="vbar top">
+    <button id="vPrev" title="Anterior (←)">◀</button><button id="vNext" title="Siguiente (→)">▶</button>
+    <span class="vcount" id="vCount"></span><span class="sp"></span>
+    <button id="vOut" title="Alejar (−)">−</button><span class="vzoom" id="vZoom">100%</span><button id="vIn" title="Acercar (+)">+</button>
+    <button id="vFit" title="Ajustar a pantalla (0)">⤢</button><button id="v100" class="hide-m" title="Tamaño real (1)">1:1</button>
+    <button id="vRot" title="Rotar (R)">⟳</button><button id="vFull" class="hide-m" title="Pantalla completa (F)">⛶</button>
+    <button id="vClose" title="Cerrar (Esc)">✕</button>
+  </div>
+  <div id="vStage"><img id="vImg" alt="Foto" draggable="false"><button class="navbtn l" id="vPrev2">‹</button><button class="navbtn r" id="vNext2">›</button></div>
+  <div class="vbar bot">
+    <div class="vinfo" id="vInfo"></div>
+    <div class="vcode"><input id="vCode" placeholder="Código de la etiqueta" autocomplete="off"><button id="vSave" title="Guardar código (Enter)">Guardar</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="zxing/index.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const norm=s=>String(s||'').toUpperCase().replace(/[\s\-_.,/]/g,'');
+const CODE_RE0=/^[PHNDSCT][0-9A-Z]{8,16}$/;
+const CODE_RE={test:s=>CODE_RE0.test(s)&&!/^SERIE/.test(s)&&((String(s).match(/\d/g)||[]).length>=6)};
+// Clasificación por la letra del código (directiva vigente)
+// Base: Inventario General V1 + PIP 1. Fila: [N, interno, SIGA, descripción, marca, modelo, serie, estado, ubicación, UPSS, cód. catálogo, valor PIP, fecha, esPIP, enV1]
+const LETRA={P:'P – PIP 1',H:'H – HISTÓRICO',C:'C – CAJA CHICA',S:'S – SOBRANTE',D:'D – DONADO',T:'T – TRANSFERIDO',N:'N – NUEVO O/C'};
+const CAT={...LETRA, OTRO:'OTRO – POR REVISAR', SS:'SIN STICKER', SL:'SIN ETIQUETA'};
+const ORDEN=['P','H','C','S','D','T','N'].map(k=>LETRA[k]).concat([CAT.OTRO]);
+const REGISTRADO=new Set(ORDEN);
+const SUF={}; ORDEN.forEach(c=>SUF[c]='NO ESTA EN BASE');
+const enV1=r=>!!(r&&r[14]), esPIP=r=>!!(r&&r[13]);
+function clasif(code,row){
+  if(row&&!row[1]) return CAT.P;                       // PIP 1 con código SIGA
+  const c=norm(row?row[1]:code)[0]; return LETRA[c]||CAT.OTRO; }
+const NOSERIE=new Set(['SS','SN','','NA','SM']);
+let ROWS=[], BY_INT=new Map(), BY_SIGA=new Map(), BY_SER=new Map();
+let ITEMS=[], FILTER='all', CODES=new Map(), VIEW='fotos', VISIBLE=[];
+function el(t,a={},...k){const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(x==='class')e.className=v;else if(x.startsWith('on'))e.addEventListener(x.slice(2),v);else e.setAttribute(x,v);}for(const c of k){if(c==null)continue;e.append(c.nodeType?c:document.createTextNode(c));}return e;}
+
+// ---------- listado ----------
+let BASE_V1=42847, BASE_PIP=12280, BASE_LETRA={}, BYN=new Map();
+const listo=fetch('bienes.json').then(r=>r.json()).then(R=>{ ROWS=R;
+  BASE_V1=R.filter(enV1).length; BASE_PIP=R.filter(esPIP).length; BASE_LETRA={}; R.forEach(r=>{ if(!enV1(r)) return; const c=clasif(r[1],r); BASE_LETRA[c]=(BASE_LETRA[c]||0)+1; BYN.set(String(r[0]),r); }); R.forEach(r=>BYN.set(String(r[0]),r));
+  const seen=new Map(); R.forEach(r=>{ const k=r[9]+'|'+r[8]; if(!seen.has(k)) seen.set(k,{upss:r[9],serv:r[8],tok:toks(r[8]+(/PATRIMON/.test(plain(r[9]))?' '+r[9]:''))}); }); AMBS=[...seen.values()];
+  R.forEach(r=>{ if(r[1])BY_INT.set(norm(r[1]),r); if(r[2])BY_SIGA.set(norm(r[2]),r); const s=norm(r[6]); if(s&&!NOSERIE.has(s)){ if(!BY_SER.has(s))BY_SER.set(s,[]); BY_SER.get(s).push(r);} }); });
+// ---------- trazabilidad de ambiente ----------
+let AMBS=[]; // [{upss,serv,tok:Set}]
+const STOP=new Set(['DE','DEL','LA','EL','LOS','LAS','Y','E','EN','A','PARA','POR','CON']);
+const ABR={TEC:'TECNICA',TECN:'TECNICA',EQ:'EQUIPOS',EQUIPO:'EQUIPOS',OF:'OFICINA',OFIC:'OFICINA',SH:'SSHH',SS:'SSHH',VESTIDOR:'VESTIDORES',CALDERO:'CALDEROS',CALENTADOR:'CALENTADORES'};
+const plain=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+function toks(s){ return new Set(plain(s).replace(/[^A-Z0-9 ]+/g,' ').split(/\s+/).filter(w=>w&&!STOP.has(w)).map(w=>ABR[w]||w)); }
+function score(a,x){ let inter=0; a.forEach(w=>{ if(x.tok.has(w)) inter++; }); return inter/Math.max(a.size, x.tok.size*0.75); }
+function homologar(amb){
+  const a=toks(amb); if(!a.size) return null; let best=null, bs=0;
+  for(const x of AMBS){ const s=score(a,x); if(s>bs){ bs=s; best=x; } }
+  return bs>=0.5?best:null;
+}
+// si el ambiente de la carpeta también calza con el ambiente del listado del bien, se respeta el del listado
+function homologarPara(amb,row){
+  if(row){ const own=AMBS.find(x=>x.upss===row[9]&&x.serv===row[8]); if(own&&amb&&score(toks(amb),own)>=0.5) return own; }
+  return amb?homologar(amb):null;
+}
+const NOAMB=/^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lote|inventario|fotos?)\b|^\d{1,2}[-_/.]\d{1,2}\b/i;
+function parseFolder(folder){
+  const segs=folder.split('/').filter(Boolean);
+  const inv=segs.find(s=>/\b(ing|arq|tec|lic|sr|sra)\.?\s/i.test(s)) || (segs.length>2?segs[1]:'');
+  let amb='';
+  for(let i=segs.length-1;i>=0;i--){ const s=segs[i]; if(CODE_RE.test(norm(s))||s===inv||NOAMB.test(s)) continue; if(i===0&&segs.length>1) break; amb=s; break; }
+  const h=amb?homologar(amb):null;
+  return {inv:inv.replace(/^.*?(?=\b(ing|arq|tec|lic)\.?\s)/i,'').trim(), amb, h};
+}
+function lookup(code){ const c=norm(code); if(!c) return null;
+  return BY_INT.get(c)||BY_SIGA.get(c)||((BY_SER.get(c)||[]).length===1?BY_SER.get(c)[0]:null); }
+
+// ---------- lector de códigos ----------
+let reader=null, FAST=false;
+async function initReader(){
+  if(reader) return reader;
+  try{
+    ZXingWASM.prepareZXingModule({overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('zxing/'+p,document.baseURI).href:pre+p}, fireImmediately:true});
+    await ZXingWASM.readBarcodes(new ImageData(8,8),{});
+    reader=async(img)=> (await ZXingWASM.readBarcodes(img,{tryHarder:true,maxNumberOfSymbols:3,formats:['Code128','Code39','Code93','EAN-13','EAN-8','ITF','Codabar','QRCode','DataMatrix']})).map(r=>r.text);
+  }catch(e){
+    console.warn('zxing-wasm no disponible, uso lector JS',e);
+    await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';s.onload=res;s.onerror=rej;document.head.append(s);});
+    const tmp=document.body.appendChild(el('div',{id:'hqTmp',style:'display:none'}));
+    reader=async(img,file)=>{ try{ const h=new Html5Qrcode('hqTmp',{verbose:false}); const t=await h.scanFile(file,false); h.clear(); return [t]; }catch{ return []; } };
+  }
+  return reader;
+}
+async function imageData(file,max){
+  const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
+  const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas'); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+  const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(bmp,0,0,c.width,c.height); bmp.close&&bmp.close();
+  return g.getImageData(0,0,c.width,c.height);
+}
+async function decode(file){
+  const rd=await initReader();
+  for(const max of (FAST?[1600,2600]:[2000,1200,3000])){
+    try{ const t=(await rd(await imageData(file,max),file)).map(x=>String(x).trim()).filter(x=>x.length>=6);
+      if(t.length) return t; }catch(e){}
+  }
+  return [];
+}
+
+// ---------- fecha por carpeta y estado al corte ----------
+const MES={ENE:1,ENERO:1,FEB:2,FEBRERO:2,MAR:3,MARZO:3,ABR:4,ABRIL:4,MAY:5,MAYO:5,JUN:6,JUNIO:6,JUL:7,JULIO:7,AGO:8,AGOSTO:8,SET:9,SEP:9,SETIEMBRE:9,SEPTIEMBRE:9,OCT:10,OCTUBRE:10,NOV:11,NOVIEMBRE:11,DIC:12,DICIEMBRE:12};
+function ymd(d,m,y){ d=+d; m=+m; y=y?(+y<100?2000+ +y:+y):2026; if(!(d>=1&&d<=31&&m>=1&&m<=12&&y>=2020&&y<=2035)) return ''; return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
+function fechaDe(path){
+  const segs=String(path).split('/'); const file=segs.pop();
+  for(let i=segs.length-1;i>=0;i--){ const s=segs[i].trim(); let m;
+    if((m=s.match(/^(\d{1,2})\s*[-_.]\s*(\d{1,2})(?:\s*[-_.]\s*(\d{2,4}))?$/))){ const r=ymd(m[1],m[2],m[3]); if(r) return r; }
+    if((m=s.match(/^(20\d{2})\s*[-_.]\s*(\d{1,2})\s*[-_.]\s*(\d{1,2})$/))){ const r=ymd(m[3],m[2],m[1]); if(r) return r; }
+    if((m=s.match(/(?:^|\s)(\d{1,2})\s*[-_.]\s*(\d{1,2})\s*[-_.]\s*(\d{2,4})(?:\s|$)/))){ const r=ymd(m[1],m[2],m[3]); if(r) return r; }
+    if((m=s.match(/(?:^|\s)(\d{1,2})\s*(?:de\s+)?([A-Za-zÁÉÍÓÚáéíóú]{3,10})\.?(?:\s|$)/))){ const mm=MES[plain(m[2])]; if(mm){ const r=ymd(m[1],mm); if(r) return r; } }
+  }
+  const f=file.match(/(?:^|\D)(20\d{2})[-_]?(\d{2})[-_]?(\d{2})[_\-\s]/); if(f){ const r=ymd(f[3],f[2],f[1]); if(r) return r; }
+  return '';
+}
+let CORTE={fecha:'',excl:0,sinFecha:0};
+function fmtF(f){ if(!f) return 'sin fecha'; const [y,m,d]=f.split('-'); return d+'/'+m; }
+function estadoCorte(){
+  const fotos=ITEMS.length, leidas=ITEMS.filter(i=>i.code).length, sinEt=ITEMS.filter(i=>i.estado===CAT.SL).length, ss=ITEMS.filter(i=>i.estado===CAT.SS).length;
+  const bienes=[...CODES.values()];
+  const pip=bienes.filter(c=>esPIP(c.row)), val=pip.reduce((s,c)=>s+Number(c.row&&c.row[11]||0),0), v1=bienes.filter(c=>enV1(c.row)).length;
+  const letras={}; ORDEN.forEach(k=>letras[k]={enc:0,fuera:0,base:BASE_LETRA[k]||0}); bienes.forEach(c=>{ if(letras[c.estado]) letras[c.estado][enV1(c.row)?'enc':'fuera']++; });
+  const cuenta=e=>bienes.filter(c=>c.estado===e).length;
+  const inv=new Map(), dia=new Map();
+  const add=(m,k,f)=>{ if(!m.has(k)) m.set(k,{fotos:0,leidas:0,sinEt:0,bienes:0,v1:0,pip:0,valor:0}); f(m.get(k)); };
+  ITEMS.forEach(i=>{ const k1=(i.loc&&i.loc.inv)||'(sin inventariador)', k2=i.fecha||'';
+    [[inv,k1],[dia,k2]].forEach(([m,k])=>add(m,k,o=>{ o.fotos++; if(i.code) o.leidas++; if(i.estado===CAT.SL) o.sinEt++; })); });
+  bienes.forEach(c=>{ const f=c.fotos[0]; const k1=(f.loc&&f.loc.inv)||'(sin inventariador)'; const k2=c.fotos.map(x=>x.fecha).filter(Boolean).sort()[0]||'';
+    [[inv,k1],[dia,k2]].forEach(([m,k])=>add(m,k,o=>{ o.bienes++; if(enV1(c.row)) o.v1++; if(esPIP(c.row)){ o.pip++; o.valor+=Number(c.row[11]||0); } })); });
+  return {fotos,leidas,sinEt,ss,bienes:bienes.length,pip:pip.length,val,v1,fueraV1:bienes.filter(c=>c.code&&!enV1(c.row)).length,letras,otro:cuenta(CAT.OTRO),
+    inv:[...inv.entries()].sort((a,b)=>a[0].localeCompare(b[0],'es')), dia:[...dia.entries()].sort((a,b)=>a[0].localeCompare(b[0]))};
+}
+function renderCorte(out){
+  const E=estadoCorte(), pct=v=>(v*100).toFixed(1)+'%', nf=v=>Number(v).toLocaleString('es-PE');
+  const k=(v,l,s,cls)=>el('div',{class:'kpi'+(cls?' '+cls:'')},el('div',{class:'v'},String(v)),el('div',{class:'l'},l),s?el('div',{class:'src'},s):null);
+  out.append(el('p',{class:'hint'},(CORTE.fecha?`Corte al ${fmtF(CORTE.fecha)}/${CORTE.fecha.slice(0,4)}. `:'')+`Fotos analizadas: ${nf(E.fotos)}`+(CORTE.excl?` · ${nf(CORTE.excl)} fotos posteriores al corte no se consideraron`:'')+(CORTE.sinFecha?` · ${CORTE.sinFecha} fotos sin fecha reconocible en la carpeta (sí se consideraron)`:'')+'.'),
+    el('div',{class:'kpis'},
+      k(nf(E.v1),'✔ Bienes encontrados de la base V1',`${pct(E.v1/BASE_V1)} de ${nf(BASE_V1)} · faltan ${nf(BASE_V1-E.v1)}`),
+      k(nf(E.pip),'Metrado PIP 1 encontrado',`${pct(E.pip/BASE_PIP)} de ${nf(BASE_PIP)} · ${money(E.val)}`),
+      k(nf(E.bienes),'Bienes identificados (sin duplicar)',`${nf(E.fueraV1)} no están en la base V1`),
+      k(nf(E.leidas),'Fotos con código leído',pct(E.leidas/Math.max(1,E.fotos))+' de las fotos'),
+      k(nf(E.sinEt),'⚠ Fotos por analizar (sin etiqueta legible)',pct(E.sinEt/Math.max(1,E.fotos))+' · revisar a mano')));
+  const tl=el('tbody'); let T={enc:0,fuera:0,base:0};
+  ORDEN.forEach(c=>{ const o=E.letras[c]; if(c===CAT.OTRO&&!o.enc&&!o.fuera) return; T.enc+=o.enc; T.fuera+=o.fuera; T.base+=o.base;
+    tl.append(el('tr',{},el('td',{},el('span',{class:'tag '+TAG[c]},c)),el('td',{style:'text-align:right'},nf(o.base)),el('td',{style:'text-align:right;font-weight:700'},nf(o.enc)),el('td',{style:'text-align:right'},o.base?pct(o.enc/o.base):'—'),el('td',{style:'text-align:right'},nf(o.base-o.enc)),el('td',{style:'text-align:right'},nf(o.fuera)))); });
+  tl.append(el('tr',{style:'font-weight:700'},el('td',{},'TOTAL'),el('td',{style:'text-align:right'},nf(T.base)),el('td',{style:'text-align:right'},nf(T.enc)),el('td',{style:'text-align:right'},T.base?pct(T.enc/T.base):'—'),el('td',{style:'text-align:right'},nf(T.base-T.enc)),el('td',{style:'text-align:right'},nf(T.fuera))));
+  out.append(el('h2',{style:'margin-top:16px'},'Avance por tipo de bien (letra del código)'),el('div',{class:'scroll'},el('table',{class:'tbl'},el('thead',{},el('tr',{},...['Tipo','En base V1','Encontrados','Avance','Por encontrar','No están en V1'].map((h,i)=>el('th',{style:i?'text-align:right':''},h)))),tl)));
+  const cols=['fotos','leidas','sinEt','bienes','v1','pip'];
+  const tabla=(titulo,col,rows,lab)=>{ const tb=el('tbody'); const T={fotos:0,leidas:0,sinEt:0,bienes:0,v1:0,pip:0,valor:0};
+    rows.forEach(([key,o])=>{ Object.keys(T).forEach(x=>T[x]+=o[x]); tb.append(el('tr',{},el('td',{},lab(key)),...cols.map(x=>el('td',{style:'text-align:right'+(x==='v1'?';font-weight:700':'')},nf(o[x]))),el('td',{style:'text-align:right;white-space:nowrap'},money(o.valor)))); });
+    tb.append(el('tr',{style:'font-weight:700'},el('td',{},'TOTAL'),...cols.map(x=>el('td',{style:'text-align:right'},nf(T[x]))),el('td',{style:'text-align:right;white-space:nowrap'},money(T.valor))));
+    out.append(el('h2',{style:'margin-top:16px'},titulo),el('div',{class:'scroll'},el('table',{class:'tbl'},el('thead',{},el('tr',{},el('th',{},col),...['Fotos','Con código','Por analizar','Bienes','En base V1','PIP 1','Valor PIP 1'].map(h=>el('th',{style:'text-align:right'},h)))),tb))); };
+  tabla('Avance por inventariador','Inventariador',E.inv,x=>x);
+  tabla('Avance por día','Día',E.dia,x=>x?fmtF(x):'sin fecha');
+}
+function corteBlob(){
+  const E=estadoCorte(), q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const L=[[ 'Indicador','Valor'].map(q).join(',')];
+  [['Fecha de corte',CORTE.fecha||'—'],['Fotos analizadas',E.fotos],['Fotos posteriores al corte (no consideradas)',CORTE.excl],['Fotos con código leído',E.leidas],['Fotos por analizar (sin etiqueta legible)',E.sinEt],['Bienes identificados',E.bienes],
+   ['Bienes de la base V1',BASE_V1],['Bienes encontrados de la base V1',E.v1],['Avance base V1 (%)',(E.v1/BASE_V1*100).toFixed(2)],['Bienes de la base V1 por encontrar',BASE_V1-E.v1],['Bienes que no están en la base V1',E.fueraV1],
+   ['Metrado PIP 1',BASE_PIP],['PIP 1 encontrados',E.pip],['Avance PIP 1 (%)',(E.pip/BASE_PIP*100).toFixed(2)],['Valor PIP 1 encontrado (S/)',E.val.toFixed(2)]].forEach(r=>L.push(r.map(q).join(',')));
+  L.push(''); L.push(['Tipo','En base V1','Encontrados','Avance (%)','Por encontrar','No están en V1'].map(q).join(','));
+  ORDEN.forEach(c=>{ const o=E.letras[c]; L.push([c,o.base,o.enc,o.base?(o.enc/o.base*100).toFixed(2):'',o.base-o.enc,o.fuera].map(q).join(',')); });
+  const hd=['Fotos','Con código','Por analizar','Bienes','En base V1','PIP 1','Valor PIP 1'];
+  L.push(''); L.push(['Inventariador',...hd].map(q).join(','));
+  E.inv.forEach(([k,o])=>L.push([k,o.fotos,o.leidas,o.sinEt,o.bienes,o.v1,o.pip,o.valor.toFixed(2)].map(q).join(',')));
+  L.push(''); L.push(['Día',...hd].map(q).join(','));
+  E.dia.forEach(([k,o])=>L.push([k||'sin fecha',o.fotos,o.leidas,o.sinEt,o.bienes,o.v1,o.pip,o.valor.toFixed(2)].map(q).join(',')));
+  return new Blob(['﻿'+L.join('\r\n')],{type:'text/csv'});
+}
+
+// ---------- fotos HEIC (iPhone): se convierten a JPG en el navegador ----------
+let H2A=null;
+async function convertirHeic(files){
+  const hs=files.filter(f=>/\.(heic|heif)$/i.test(f.name)||/hei[cf]/i.test(f.type||'')); if(!hs.length) return files;
+  $('#cardIn').style.display='none'; $('#cardProg').style.display='';
+  if(!H2A){ try{ await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js'; s.onload=res; s.onerror=rej; document.head.append(s); }); H2A=window.heic2any; }catch{ H2A=false; } }
+  if(!H2A){ alert(hs.length+' fotos HEIC no se pudieron convertir aquí (no cargó el conversor). Conviértelas a JPG y vuelve a cargarlas.'); return files.filter(f=>!hs.includes(f)); }
+  const out=[]; let i=0, fall=0;
+  for(const f of files){
+    if(!hs.includes(f)){ out.push(f); continue; }
+    $('#pTxt').textContent=`Convirtiendo fotos HEIC a JPG… ${++i} de ${hs.length}`; $('#pBar').style.width=(i/hs.length*100)+'%';
+    try{ let b=await H2A({blob:f,toType:'image/jpeg',quality:0.9}); if(Array.isArray(b)) b=b[0];
+      const nf=new File([b],f.name.replace(/\.(heic|heif)$/i,'.jpg'),{type:'image/jpeg'}); nf._rel=(f._rel||f.webkitRelativePath||f.name).replace(/\.(heic|heif)$/i,'.jpg'); out.push(nf);
+    }catch(e){ fall++; }
+  }
+  if(fall) alert(fall+' fotos HEIC no se pudieron convertir y no se incluyen.');
+  return out;
+}
+
+// ---------- procesamiento ----------
+const natural=(a,b)=>a.localeCompare(b,'es',{numeric:true,sensitivity:'base'});
+function codeFromName(s){ const b=String(s).replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'').trim(); return CODE_RE.test(norm(b))?norm(b):''; }
+async function processFiles(files){
+  files=files.filter(f=>/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  files=await convertirHeic(files);
+  if(!files.length){ alert('No encontré fotos en esa selección.'); return; }
+  await listo;
+  $('#cardIn').style.display='none'; $('#cardProg').style.display=''; step(2);
+  ITEMS=files.map(f=>{ const path=(f.webkitRelativePath||f._rel||f.name); return {file:f,path,folder:path.includes('/')?path.slice(0,path.lastIndexOf('/')):'(sin carpeta)',name:f.name,bars:[],manual:''}; })
+    .sort((a,b)=>natural(a.folder,b.folder)||natural(a.name,b.name));
+  CORTE={fecha:($('#corte')&&$('#corte').value)||'',excl:0,sinFecha:0};
+  ITEMS.forEach(it=>{ it.fecha=fechaDe(it.path); if(!it.fecha) CORTE.sinFecha++; });
+  if(CORTE.fecha){ const n0=ITEMS.length; ITEMS=ITEMS.filter(it=>!it.fecha||it.fecha<=CORTE.fecha); CORTE.excl=n0-ITEMS.length; }
+  if(!ITEMS.length){ alert('No hay fotos hasta la fecha de corte elegida.'); $('#cardProg').style.display='none'; $('#cardIn').style.display=''; step(1); return; }
+  FAST=ITEMS.length>1500;
+  let i=0; const t0=Date.now();
+  for(const it of ITEMS){
+    if(i%5===0){ const el_=(Date.now()-t0)/1000, rest=i?el_/i*(ITEMS.length-i):0; $('#pTxt').textContent=`Foto ${i+1} de ${ITEMS.length}`+(i>20?` · faltan ~${rest>5400?Math.round(rest/3600*10)/10+' h':Math.ceil(rest/60)+' min'}`:'')+` · ${it.path}`; }
+    // si el nombre ya trae un código válido, igual se verifica con las barras
+    it.bars=await decode(it.file);
+    i++; $('#pBar').style.width=(i/ITEMS.length*100)+'%';
+  }
+  $('#pTxt').textContent=`Listo: ${ITEMS.length} fotos en ${((Date.now()-t0)/1000).toFixed(0)} s`;
+  ITEMS.forEach(it=>it.thumb=URL.createObjectURL(it.file));
+  if(ITEMS.length>800||CORTE.fecha) VIEW='corte';
+  compute(); $('#cardProg').style.display='none'; $('#cardRes').style.display=''; step(3); render();
+}
+function clean(s){ return String(s).replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim(); }
+function compute(){
+  const inherit=$('#optInherit').checked, withDesc=$('#optDesc').checked;
+  let last=null, lastFolder=null, used=0;
+  for(const it of ITEMS){
+    if(it.folder!==lastFolder){ last=null; lastFolder=it.folder; used=0; }
+    const fromBars=it.bars.map(norm).find(c=>CODE_RE.test(c)) || it.bars.map(norm).find(c=>lookup(c));
+    const fromName=codeFromName(it.name);
+    const fromFolder=codeFromName(it.folder.split('/').pop());
+    const mSer=it.name.replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'').match(/^serie\s*[:\-]?\s*(.+)$/i);
+    const serRow=mSer?((BY_SER.get(norm(mSer[1]))||[]).length===1?BY_SER.get(norm(mSer[1]))[0]:null):null;
+    let code='',src='';
+    if(it.manual){ code=norm(it.manual); src='manual'; }
+    else if(fromBars){ code=fromBars; src='barras'+(fromName&&fromName!==fromBars?' (el nombre decía '+fromName+')':''); }
+    else if(fromName){ code=fromName; src='nombre del archivo'; }
+    else if(fromFolder){ code=fromFolder; src='nombre de la carpeta'; }
+    else if(serRow){ code=norm(serRow[1]); src='serie '+mSer[1]+' (encontrada en la base)'; }
+    else if(mSer){ code=''; src='sin sticker'; }
+    else if(/^sin sticker/i.test(it.name)){ code=''; src='sin sticker'; }
+    else if(inherit&&last&&used<1){ code=last; src='foto anterior'; used++; }
+    it.code=code; it.src=src; if(!it.loc) it.loc=parseFolder(it.folder);
+    if(code && src!=='foto anterior'){ last=code; used=0; }
+    const r=code?lookup(code):null; it.row=r;
+    it.estado = !code ? (src==='sin sticker'?CAT.SS:CAT.SL) : clasif(code,r);
+  }
+  // nombres nuevos con correlativo por código y carpeta
+  const count=new Map();
+  for(const it of ITEMS){
+    const ext=(it.name.match(/\.[a-z0-9]+$/i)||['.jpg'])[0].toLowerCase();
+    let base;
+    if(it.estado===CAT.SL) base='SIN ETIQUETA';
+    else if(it.estado===CAT.SS) base=it.name.replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'');
+    else base=it.code+(withDesc?(' - '+(it.row?it.row[3].slice(0,60):(SUF[it.estado]||'POR REVISAR'))):'');
+    base=clean(base);
+    const k=(it.code? 'C|'+it.code : it.folder+'|'+base); const n=(count.get(k)||0)+1; count.set(k,n);
+    it.newName=base+(n>1?` (${n})`:'')+ext; it.nFoto=n;
+  }
+  // REGISTRO: un solo registro por código, con todas sus fotos
+  CODES=new Map();
+  for(const it of ITEMS){
+    if(!it.code) continue;
+    if(!CODES.has(it.code)) CODES.set(it.code,{code:it.code,row:it.row,estado:it.estado,fotos:[],carpetas:new Set(),primera:it.folder});
+    const c=CODES.get(it.code); c.fotos.push(it); c.carpetas.add(it.folder);
+  }
+  // registros sin código (sin sticker): uno por nombre base y carpeta
+  for(const it of ITEMS){
+    if(it.code||it.estado!==CAT.SS) continue;
+    const k='SS|'+it.folder+'|'+it.name.replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'');
+    if(!CODES.has(k)) CODES.set(k,{code:'',ss:k.split('|').pop(),row:null,estado:'SIN STICKER',fotos:[],carpetas:new Set(),primera:it.folder});
+    const c=CODES.get(k); c.fotos.push(it); c.carpetas.add(it.folder);
+  }
+  CODES.forEach(c=>{
+    const f=c.fotos[0]; c.inv=[...new Set(c.fotos.map(x=>x.loc.inv).filter(Boolean))].join(', ');
+    const h=homologarPara(f.loc.amb,c.row); c.loc={...f.loc,h};
+    c.ambEnc = h ? (h.upss+' / '+h.serv) : (f.loc.amb ? f.loc.amb.toUpperCase()+' (ambiente no figura en el listado)' : '');
+    c.ambLis = c.row ? (c.row[9]+' / '+c.row[8]) : '';
+    if(!c.row) c.cambio = '—';
+    else if(!f.loc.amb) c.cambio='SIN DATO';
+    else if(h && h.upss===c.row[9] && h.serv===c.row[8]) c.cambio='NO';
+    else c.cambio = h ? 'SÍ' : 'SÍ – ambiente nuevo';
+    c.traza = c.row ? (c.cambio==='NO' ? 'En su ambiente del listado' : `Listado: ${c.ambLis} → Encontrado: ${c.ambEnc}`) : `Encontrado en: ${c.ambEnc}`;
+    c.traza += c.inv ? ` · por ${c.inv}` : '';
+    if(c.carpetas.size>1) c.traza += ` · también fotografiado en otra(s) carpeta(s)`;
+  });
+  ITEMS.forEach(it=>{ const c=it.code&&CODES.get(it.code); it.total=c?c.fotos.length:1; it.otras=c?[...c.carpetas].filter(f=>f!==it.folder):[]; });
+}
+function step(n){ for(let i=1;i<=4;i++){ const s=$('#st'+i); s.classList.toggle('on',i===n); s.classList.toggle('done',i<n); } }
+const TAG={[CAT.P]:'t-ok',[CAT.H]:'t-ok2',[CAT.C]:'t-sob',[CAT.S]:'t-sob',[CAT.D]:'t-new',[CAT.T]:'t-new',[CAT.N]:'t-new',[CAT.OTRO]:'t-bad',[CAT.SS]:'t-inf',[CAT.SL]:'t-bad'};
+function resumenTipo(){
+  const g=new Map(); const otros={};
+  CODES.forEach(c=>{ if(!REGISTRADO.has(c.estado)||!c.row){ const k=c.row||!REGISTRADO.has(c.estado)?c.estado:c.estado+' · no está en la base V1'; otros[k]=(otros[k]||0)+1; return; }
+    const k=c.estado+'|'+c.row[3]; if(!g.has(k)) g.set(k,{cat:c.estado,tipo:c.row[3],codcat:c.row[10],n:0,codigos:[]});
+    const x=g.get(k); x.n++; x.valor=(x.valor||0)+Number(c.row[11]||0); x.codigos.push(c.code); });
+  const orden=ORDEN;
+  return {grupos:[...g.values()].sort((a,b)=>orden.indexOf(a.cat)-orden.indexOf(b.cat)||b.n-a.n||a.tipo.localeCompare(b.tipo)),otros};
+}
+const money=v=>'S/ '+Number(v||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+function renderTipo(out){
+  const {grupos,otros}=resumenTipo();
+  out.append(el('p',{class:'hint'},'Cantidad de bienes distintos por descripción, agrupados por la letra del código. El valor sale del listado PIP 1 valorizado (solo bienes PIP). Un código = un bien.'));
+  for(const cat of ORDEN){
+    const gs=grupos.filter(x=>x.cat===cat); if(!gs.length) continue;
+    const tb=el('tbody'); let tn=0;
+    let tv=0; gs.forEach(x=>{ tn+=x.n; tv+=x.valor||0; tb.append(el('tr',{},el('td',{},x.tipo),el('td',{class:'src'},x.codcat||''),el('td',{style:'text-align:right;font-weight:700'},String(x.n)),el('td',{style:'text-align:right;white-space:nowrap'},money(x.valor||0)),el('td',{class:'src'},x.codigos.join(', ')))); });
+    tb.append(el('tr',{style:'font-weight:700'},el('td',{},'TOTAL'),el('td',{}),el('td',{style:'text-align:right'},String(tn)),el('td',{style:'text-align:right;white-space:nowrap'},money(tv)),el('td',{})));
+    out.append(el('h2',{style:'margin-top:14px'},el('span',{class:'tag '+TAG[cat],style:'font-size:13px'},cat),'  '+tn+' bienes'),
+      el('div',{class:'scroll'},el('table',{class:'tbl'},el('thead',{},el('tr',{},el('th',{},'Tipo de bien'),el('th',{},'Cód. catálogo'),el('th',{style:'text-align:right'},'Cantidad'),el('th',{style:'text-align:right'},'Valor'),el('th',{},'Códigos'))),tb)));
+  }
+  if(Object.keys(otros).length){ const tb2=el('tbody'); Object.entries(otros).forEach(([k,v])=>tb2.append(el('tr',{},el('td',{},el('span',{class:'tag '+(TAG[k]||'t-bad')},k)),el('td',{style:'text-align:right;font-weight:700'},String(v)))));
+    out.append(el('h2',{style:'margin-top:18px'},'Bienes que no están en la base V1 o sin código'),el('div',{class:'scroll'},el('table',{class:'tbl',style:'max-width:560px'},el('thead',{},el('tr',{},el('th',{},'Clasificación'),el('th',{style:'text-align:right'},'Bienes'))),tb2))); }
+}
+function tipoBlob(){
+  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"'; const {grupos,otros}=resumenTipo();
+  const L=[['Clasificación','Tipo de bien (catálogo MEF)','Código catálogo','Cantidad','Valor (S/)','Códigos'].map(q).join(',')];
+  grupos.forEach(x=>L.push([x.cat,x.tipo,x.codcat,x.n,(x.valor||0).toFixed(2),x.codigos.join(' | ')].map(q).join(',')));
+  Object.entries(otros).forEach(([k,v])=>L.push([k,'','',v,''].map(q).join(',')));
+  return new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'});
+}
+function renderReg(out){
+  const tb=el('tbody');
+  [...CODES.values()].sort((a,b)=>natural(a.primera,b.primera)||natural(a.code||a.ss,b.code||b.ss)).forEach(c=>{
+    tb.append(el('tr',{},
+      el('td',{},el('img',{src:c.fotos[0].thumb,alt:'',onclick:()=>openViewer(c.fotos,0)})),
+      el('td',{style:'font-weight:700;font-variant-numeric:tabular-nums'},c.code||'SIN STICKER'),
+      el('td',{},c.row?c.row[3]:(c.estado===CAT.SS?c.ss.replace(/^SIN STICKER-\s*\d*/i,''):'Descripción por revisar (ver foto)')),
+      el('td',{},el('span',{class:'tag '+TAG[c.estado]},c.estado),c.row?el('div',{class:'src'},c.row[9]+' / '+c.row[8]):null),
+      el('td',{class:'src'},c.ambLis||'—'),
+      el('td',{class:'src'},c.ambEnc||'—', c.inv?el('div',{},'Inventariador: '+c.inv):null),
+      el('td',{},el('span',{class:'tag '+(c.cambio==='NO'?'t-ok':c.cambio==='—'?'t-inf':'t-sob')},c.cambio==='—'?'NO ESTÁ EN BASE':c.cambio)),
+      el('td',{},String(c.fotos.length))));
+  });
+  out.append(el('p',{class:'hint'},'Cada código aparece una sola vez. Trazabilidad: el ambiente donde se encontró sale de la carpeta de la foto y se compara con el ambiente de la base V1. Todas las fotos se guardan renombradas en el ZIP.'),
+    el('div',{class:'scroll'},el('table',{class:'tbl'},el('thead',{},el('tr',{},el('th',{},'Foto'),el('th',{},'Código'),el('th',{},'Descripción'),el('th',{},'Estado'),el('th',{},'Ambiente según listado'),el('th',{},'Ambiente donde se encontró'),el('th',{},'¿Cambió de ambiente?'),el('th',{},'N° fotos'))),tb)));
+}
+function render(){
+  const by={all:ITEMS.length}; Object.values(CAT).forEach(c=>by[c]=0); ITEMS.forEach(i=>by[i.estado]++);
+  const bc={}; Object.values(CAT).forEach(c=>bc[c]=0); CODES.forEach(c=>bc[c.estado]++);
+  const bienes=[...CODES.values()].length;
+  const rep=[...CODES.values()].filter(c=>c.fotos.length>1).length;
+  const multi=[...CODES.values()].filter(c=>c.carpetas.size>1).length;
+  const movidos=[...CODES.values()].filter(c=>String(c.cambio).startsWith('SÍ')).length;
+  const kp=(k,l,v,sub)=>el('div',{class:'kpi'+(VIEW==='fotos'&&FILTER===k?' sel':''),onclick:()=>{FILTER=k;VIEW='fotos';render();}},el('div',{class:'v'},String(v)),el('div',{class:'l'},l),sub?el('div',{class:'src'},sub):null);
+  const kv=(l,v,on)=>el('div',{class:'kpi'+(VIEW==='reg'&&on?' sel':''),onclick:()=>{VIEW='reg';render();}},el('div',{class:'v'},String(v)),el('div',{class:'l'},l));
+  $('#kpis').replaceChildren(kp('all','Fotos (todas se guardan)',by.all), kv('📋 Bienes registrados (sin duplicar)',bienes,true), kv('Mismo código en 2+ carpetas',multi), kv('🔀 Encontrados en otro ambiente',movidos),
+    ...ORDEN.filter(c=>bc[c]).map(c=>kp(c,c,bc[c],by[c]+' fotos')),
+    kp(CAT.SS,'Sin sticker',bc[CAT.SS],by[CAT.SS]+' fotos'), kp(CAT.SL,'⚠ Sin etiqueta (no se pudo leer)',by[CAT.SL]));
+  const out=$('#out'); out.replaceChildren();
+  $('#viewTabs').replaceChildren(
+    el('button',{class:VIEW==='fotos'?'primary':'ghost',type:'button',onclick:()=>{VIEW='fotos';render();}},'🖼️ Fotos ('+ITEMS.length+')'),
+    el('button',{class:VIEW==='reg'?'primary':'ghost',type:'button',onclick:()=>{VIEW='reg';render();}},'📋 Registro de bienes ('+bienes+')'),
+    el('button',{class:VIEW==='corte'?'primary':'ghost',type:'button',onclick:()=>{VIEW='corte';render();}},'📈 Estado al corte'),
+    el('button',{class:VIEW==='tipo'?'primary':'ghost',type:'button',onclick:()=>{VIEW='tipo';render();}},'📊 Resumen por tipo de bien'),
+    el('button',{class:VIEW==='cruce'?'primary':'ghost',type:'button',onclick:()=>{VIEW='cruce';render();}},'🔗 Cruce con app de campo'+(CAMPO?' ('+CAMPO.size+')':'')),
+    (()=>{ const r=el('input',{type:'range',min:'64',max:'260',step:'4',value:String(TH)}); r.oninput=()=>{ TH=+r.value; document.documentElement.style.setProperty('--th',TH+'px'); try{localStorage.setItem('th',TH)}catch{} };
+      return el('label',{class:'thsize'},'🔍 Tamaño de miniaturas',r); })());
+  if(VIEW==='reg'){ renderReg(out); return; }
+  if(VIEW==='tipo'){ renderTipo(out); return; }
+  if(VIEW==='corte'){ renderCorte(out); return; }
+  if(VIEW==='cruce'){ renderCruce(out); return; }
+  VISIBLE=ITEMS.filter(it=>FILTER==='all'||it.estado===FILTER);
+  const CAP=1500; let shown=0; const groups=new Map(); ITEMS.forEach((it,idx)=>{ if(FILTER!=='all'&&it.estado!==FILTER) return; if(++shown>CAP) return; if(!groups.has(it.folder)) groups.set(it.folder,[]); groups.get(it.folder).push([it,idx]); });
+  for(const [f,list] of groups){
+    out.append(el('div',{class:'folder'},'📁 '+f+'  ',el('span',{class:'hint'},`(${list.length} fotos)`)));
+    const tb=el('tbody');
+    list.forEach(([it,idx])=>{
+      const inp=el('input',{value:it.manual||it.code||'',placeholder:'Escribe el código',class:it.manual?'man':''});
+      inp.addEventListener('change',()=>{ it.manual=inp.value.trim(); compute(); render(); });
+      const img=el('img',{src:it.thumb,alt:'',loading:'lazy',title:'Ver en grande',onclick:()=>openViewer(VISIBLE,VISIBLE.indexOf(it))});
+      tb.append(el('tr',{},
+        el('td',{},img),
+        el('td',{class:'old'},it.name),
+        el('td',{},inp,el('div',{class:'src'},it.src?('Fuente: '+it.src):'')),
+        el('td',{},el('span',{class:'tag '+TAG[it.estado]},it.estado),it.row?el('div',{class:'src'},it.row[9]+' / '+it.row[8]):null),
+        el('td',{class:'new'},it.newName, it.total>1?el('div',{class:'src'},`Foto ${it.nFoto} de ${it.total} del mismo código · se registra 1 sola vez`+(it.otras.length?` · también en: ${it.otras.join(', ')}`:'')):null)));
+    });
+    out.append(el('div',{class:'scroll'},el('table',{class:'tbl'},el('thead',{},el('tr',{},el('th',{},'Foto'),el('th',{class:'oldh'},'Nombre original'),el('th',{},'Código'),el('th',{},'Estado'),el('th',{},'Nombre nuevo'))),tb)));
+  }
+  if(shown>CAP) out.append(el('p',{class:'hint'},`Se muestran las primeras ${CAP.toLocaleString('es-PE')} de ${shown.toLocaleString('es-PE')} fotos. Usa los recuadros de arriba para filtrar (por ejemplo, solo SIN ETIQUETA).`));
+  if(!groups.size) out.append(el('p',{class:'hint'},'No hay fotos en este filtro.'));
+}
+['optInherit','optDesc'].forEach(id=>$('#'+id).addEventListener('change',()=>{ if(ITEMS.length){ compute(); render(); } }));
+
+
+// ---------- visor de fotos ----------
+let TH=64; try{ TH=+localStorage.getItem('th')||64; }catch{} document.documentElement.style.setProperty('--th',TH+'px');
+const V={list:[],i:0,s:1,fit:1,x:0,y:0,rot:0};
+const vImg=$('#vImg'), vStage=$('#vStage');
+function openViewer(list,i){ if(!list||!list.length) return; V.list=list; V.i=Math.max(0,i); $('#viewer').classList.add('on'); document.body.style.overflow='hidden'; showV(); }
+function closeViewer(){ $('#viewer').classList.remove('on'); document.body.style.overflow=''; if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); if(ITEMS.length) render(); }
+function showV(){
+  const it=V.list[V.i]; V.rot=0; vImg.onload=()=>fitV(); vImg.src=it.thumb;
+  $('#vCount').textContent=`Foto ${V.i+1} de ${V.list.length}`;
+  const c=it.code&&CODES.get(it.code);
+  $('#vInfo').replaceChildren(
+    el('div',{},el('span',{class:'tag '+TAG[it.estado]},it.estado),' ',el('b',{},it.newName||'')),
+    el('div',{class:'o'},'📁 '+it.folder+' · original: '+it.name),
+    it.row?el('div',{},it.row[3]+' · listado: '+it.row[9]+' / '+it.row[8]):(c&&c.ambEnc?el('div',{},'Encontrado en: '+c.ambEnc):el('div',{},'Escribe el código si la etiqueta se ve en la foto, o déjalo vacío.')));
+  const inp=$('#vCode'); inp.value=it.manual||it.code||''; if(it.estado===CAT.SL){ setTimeout(()=>inp.focus(),50); }
+}
+function applyV(){ vImg.style.transform=`translate(-50%,-50%) translate(${V.x}px,${V.y}px) rotate(${V.rot}deg) scale(${V.s})`; $('#vZoom').textContent=Math.round(V.s*100)+'%'; }
+function fitV(){ const w=vImg.naturalWidth||1,h=vImg.naturalHeight||1, r=vStage.getBoundingClientRect(); const rot=V.rot%180!==0;
+  V.fit=Math.min((r.width-20)/(rot?h:w),(r.height-20)/(rot?w:h)); V.s=V.fit; V.x=V.y=0; applyV(); }
+function zoomAt(f,cx,cy){ const r=vStage.getBoundingClientRect(); const px=(cx??r.left+r.width/2)-(r.left+r.width/2), py=(cy??r.top+r.height/2)-(r.top+r.height/2);
+  const ns=Math.min(Math.max(V.s*f,V.fit*0.5),12); const k=ns/V.s; V.x=px-(px-V.x)*k; V.y=py-(py-V.y)*k; V.s=ns; applyV(); }
+function goV(d){ if(!V.list.length) return; V.i=(V.i+d+V.list.length)%V.list.length; showV(); }
+function saveV(){ const it=V.list[V.i]; it.manual=$('#vCode').value.trim(); compute(); render(); showV(); }
+$('#vPrev').onclick=$('#vPrev2').onclick=e=>{e.stopPropagation();goV(-1);}; $('#vNext').onclick=$('#vNext2').onclick=e=>{e.stopPropagation();goV(1);};
+$('#vIn').onclick=()=>zoomAt(1.25); $('#vOut').onclick=()=>zoomAt(0.8); $('#vFit').onclick=fitV; $('#v100').onclick=()=>{ V.s=1; V.x=V.y=0; applyV(); };
+$('#vRot').onclick=()=>{ V.rot=(V.rot+90)%360; fitV(); }; $('#vClose').onclick=closeViewer; $('#vSave').onclick=saveV;
+$('#vFull').onclick=()=>{ const v=$('#viewer'); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); else if(v.requestFullscreen) v.requestFullscreen().catch(()=>{}); };
+$('#vCode').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); saveV(); } else if(e.key==='Escape'){ e.preventDefault(); closeViewer(); } e.stopPropagation(); });
+document.addEventListener('keydown',e=>{ if(!$('#viewer').classList.contains('on')) return;
+  const k=e.key; if(k==='Escape') closeViewer(); else if(k==='ArrowRight') goV(1); else if(k==='ArrowLeft') goV(-1);
+  else if(k==='+'||k==='=') zoomAt(1.25); else if(k==='-') zoomAt(0.8); else if(k==='0') fitV(); else if(k==='1'){ V.s=1;V.x=V.y=0;applyV(); }
+  else if(k==='r'||k==='R') $('#vRot').click(); else if(k==='f'||k==='F') $('#vFull').click(); else return; e.preventDefault(); });
+vStage.addEventListener('wheel',e=>{ e.preventDefault(); zoomAt(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY); },{passive:false});
+vStage.addEventListener('dblclick',e=>{ if(V.s>V.fit*1.05) fitV(); else zoomAt(2.5/ (V.s/V.fit),e.clientX,e.clientY); });
+// arrastrar y pellizcar (mouse y táctil)
+const P=new Map(); let last=null, pinch=null, moved=0;
+vStage.addEventListener('pointerdown',e=>{ if(e.target.closest('.navbtn')) return; vStage.setPointerCapture(e.pointerId); P.set(e.pointerId,{x:e.clientX,y:e.clientY}); moved=0;
+  if(P.size===1){ last={x:e.clientX,y:e.clientY}; vStage.classList.add('drag'); }
+  if(P.size===2){ const [a,b]=[...P.values()]; pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:V.s}; } });
+vStage.addEventListener('pointermove',e=>{ if(!P.has(e.pointerId)) return; P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(P.size===2&&pinch){ const [a,b]=[...P.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); zoomAt((pinch.s*d/pinch.d)/V.s,(a.x+b.x)/2,(a.y+b.y)/2); moved+=5; }
+  else if(P.size===1&&last){ V.x+=e.clientX-last.x; V.y+=e.clientY-last.y; moved+=Math.abs(e.clientX-last.x)+Math.abs(e.clientY-last.y); last={x:e.clientX,y:e.clientY}; applyV(); } });
+const endP=e=>{ P.delete(e.pointerId); if(P.size<2) pinch=null; if(!P.size){ last=null; vStage.classList.remove('drag'); } };
+vStage.addEventListener('pointerup',endP); vStage.addEventListener('pointercancel',endP);
+window.addEventListener('resize',()=>{ if($('#viewer').classList.contains('on')) fitV(); });
+
+// ---------- entrada ----------
+$('#inDir').addEventListener('change',e=>processFiles([...e.target.files]));
+$('#inFiles').addEventListener('change',e=>processFiles([...e.target.files]));
+$('#btnDemo').onclick=async()=>{
+  $('#btnDemo').disabled=true; $('#btnDemo').textContent='Cargando lote de ejemplo…';
+  const lista=await (await fetch('demo/lista.json')).json();
+  const files=await Promise.all(lista.map(async rel=>{ const b=await (await fetch('demo/'+rel.split('/').map(encodeURIComponent).join('/'))).blob();
+    const f=new File([b],rel.split('/').pop(),{type:'image/jpeg'}); f._rel=rel; return f; }));
+  processFiles(files);
+};
+$('#btnReset').onclick=()=>location.reload();
+
+// ---------- Google Drive ----------
+const GD='Google Drive';
+let MCP=null;
+$('#btnDrive').onclick=async()=>{ const b=$('#driveBox'); b.style.display=b.style.display==='none'?'':'none'; if(b.style.display===''){ $('#driveUrl').focus(); }
+  if(MCP===null){ try{ MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null; }catch{ MCP=null; }
+    if(!MCP) $('#driveMsg').textContent='Aquí (Vercel) no se puede leer el Drive directamente: eso solo funciona en la versión de claude.ai. En el Drive haz clic derecho en la carpeta → Descargar, descomprime el ZIP y usa "📁 Elegir carpeta".'; } };
+function folderId(s){ s=String(s||'').trim(); const m=s.match(/folders\/([A-Za-z0-9_-]{10,})/)||s.match(/[?&]id=([A-Za-z0-9_-]{10,})/)||s.match(/^([A-Za-z0-9_-]{20,})$/); return m?m[1]:''; }
+function driveErr(e){ const c=e&&e.code;
+  if(c==='server_not_connected') return 'Google Drive no está conectado en tu cuenta: agrégalo en claude.ai → Configuración → Conectores.';
+  if(c==='needs_reauth') return 'Tu conexión con Google Drive expiró: reconéctala en claude.ai → Configuración → Conectores.';
+  if(c==='approval_required'||c==='consent_required'||c==='not_in_manifest') return 'Falta tu permiso para que esta herramienta use Google Drive. Vuelve a intentarlo y elige "Permitir".';
+  if(c==='selection_required') return 'Tienes más de un Google Drive conectado: elige cuál usar en el aviso de claude.ai.';
+  if(c==='tool_error') return 'Google Drive respondió con un error (¿el enlace es correcto y tienes acceso a la carpeta?): '+String(e.message||'').slice(0,160);
+  return 'No se pudo leer Google Drive'+(e&&e.message?': '+String(e.message).slice(0,140):'')+'.';
+}
+async function gdCall(tool,input,tries=2){
+  for(let i=0;;i++){ try{ return await MCP.callTool(GD,tool,input); }
+    catch(e){ if(i<tries&&e&&e.retryable){ await new Promise(r=>setTimeout(r,(e.retryAfterMs||800)+Math.random()*500)); continue; } throw e; } }
+}
+function payloadOf(res){ let p=res&&res.payload; if(typeof p==='string'){ try{ p=JSON.parse(p); }catch{} } return p||{}; }
+function b64ToBlob(b64,type){ const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:type||'image/jpeg'}); }
+function blobFrom(res,mime){
+  for(const b of (res&&res.content)||[]){
+    if(b.type==='image'&&b.data) return b64ToBlob(b.data,b.mimeType||mime);
+    if(b.type==='resource'&&b.resource&&b.resource.blob) return b64ToBlob(b.resource.blob,b.resource.mimeType||mime);
+  }
+  const p=payloadOf(res); const d=p.content||p.base64Content||p.data||p.blob; if(typeof d==='string'&&d.length>100) return b64ToBlob(d,mime);
+  return null;
+}
+async function listar(id,path,out,msg){
+  let token='';
+  do{
+    const res=await gdCall('search_files',{query:`parentId = '${id}' and trashed = false`,pageSize:100,excludeContentSnippets:true,...(token?{pageToken:token}:{})});
+    const p=payloadOf(res); token=p.nextPageToken||'';
+    for(const f of (p.files||[])){
+      if(f.mimeType==='application/vnd.google-apps.folder') await listar(f.id,path+'/'+f.title,out,msg);
+      else if(/^image\//.test(f.mimeType||'')||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.title||'')) { out.push({id:f.id,name:f.title,rel:path+'/'+f.title,mime:f.mimeType,size:+f.fileSize||0}); msg(`Buscando fotos… ${out.length} encontradas`); }
+    }
+  }while(token);
+}
+$('#btnDriveGo').onclick=async()=>{
+  const m=$('#driveMsg'), b=$('#btnDriveGo'); const id=folderId($('#driveUrl').value);
+  if(!id){ m.textContent='Pega el enlace completo de la carpeta (debe contener /folders/…).'; return; }
+  if(!MCP){ try{ MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null; }catch{} }
+  if(!MCP){ m.textContent='La conexión con Google Drive no está disponible aquí. Abre la herramienta dentro de claude.ai con Google Drive conectado.'; return; }
+  b.disabled=true;
+  try{
+    let root='Drive';
+    try{ const meta=payloadOf(await gdCall('get_file_metadata',{fileId:id})); root=meta.title||meta.name||root; }catch(e){ if(e&&['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest','selection_required'].includes(e.code)) throw e; }
+    const list=[]; await listar(id,root,list,t=>m.textContent=t);
+    if(!list.length){ m.textContent='No encontré fotos en esa carpeta ni en sus subcarpetas.'; b.disabled=false; return; }
+    const files=new Array(list.length); let done=0, fallos=0, i=0;
+    const worker=async()=>{ while(i<list.length){ const k=i++; const f=list[k];
+      try{ const res=await gdCall('download_file_content',{fileId:f.id}); const blob=blobFrom(res,f.mime);
+        if(!blob) throw {code:'tool_error',message:'sin contenido'};
+        const file=new File([blob],f.name,{type:blob.type||f.mime||'image/jpeg'}); file._rel=f.rel; files[k]=file;
+      }catch(e){ if(e&&['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest'].includes(e.code)) throw e; fallos++; }
+      done++; m.textContent=`Descargando fotos de Drive… ${done} de ${list.length}`+(fallos?` (${fallos} con error)`:''); } };
+    await Promise.all([worker(),worker(),worker(),worker()]);
+    const ok=files.filter(Boolean);
+    m.textContent=`✔ ${ok.length} fotos traídas de Drive`+(fallos?` · ${fallos} no se pudieron descargar`:'');
+    processFiles(ok);
+  }catch(e){ m.textContent=driveErr(e); }
+  finally{ b.disabled=false; }
+};
+
+// ---------- cruce con la app de campo ----------
+// La app de campo guarda un registro por bien en la hoja "Registros" (Apps Script). Aquí se compara con las fotos.
+const SHEET_DEF='https://docs.google.com/spreadsheets/d/1rubFQvpraTq7muixgc3TMwcw2o_bFdOeBcuLGCzNotM/edit';
+const API_DEF='https://script.google.com/macros/s/AKfycbz0L4v7gN0YZbl5XixB0PHGpFuHGAoiM4fez53lSqvOZ_xmD1NNpHUQuC5t2S01TpkqDQ/exec', CLAVE_DEF='PNP-PIP1-2026';
+let CAMPO=null, CAMPO_SRC='', CRF='todos';
+const ls=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch{ return d; } }, lsSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch{} };
+function fechaISO(s){ s=String(s||'').trim(); let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  if((m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/))) return ymd(m[1],m[2],m[3]);
+  return ''; }
+// clave común: N° de la base si el código está en la base; si no, el código
+function claveDe(code,row){ return row?'N:'+row[0]:(code?'C:'+norm(code):''); }
+function campoDesdeFilas(filas){
+  const M=new Map(); let sin=0;
+  filas.forEach(f=>{
+    let row=null, code=norm(f.codigo);
+    const n=String(f.n||'').trim();
+    if(code) row=lookup(code);
+    if(!row&&n&&!/^S-/i.test(n)) row=BYN.get(n)||null;
+    if(!code&&row) code=norm(row[1]||row[2]);
+    if(!code&&/^S-/i.test(n)) code=norm(n.slice(2));
+    const k=claveDe(code,row); if(!k){ sin++; return; }
+    const fecha=fechaISO(f.fecha);
+    if(CORTE.fecha&&fecha&&fecha>CORTE.fecha) return;
+    if(!M.has(k)) M.set(k,{k,code,row,n,desc:row?row[3]:(f.descripcion||''),inv:f.inventariador||'',fecha,upss:f.upssReal||'',serv:f.servReal||'',tipo:f.tipo||'',fotosApp:+f.fotos||0});
+  });
+  return M;
+}
+function csvParse(t){
+  const out=[]; let row=[], cur='', q=false; t=t.replace(/^﻿/,'');
+  const sep=(t.split('\n')[0].split(';').length>t.split('\n')[0].split(',').length)?';':',';
+  for(let i=0;i<t.length;i++){ const ch=t[i];
+    if(q){ if(ch==='"'){ if(t[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else if(ch==='"') q=true; else if(ch===sep){ row.push(cur); cur=''; }
+    else if(ch==='\n'||ch==='\r'){ if(ch==='\r'&&t[i+1]==='\n') i++; row.push(cur); out.push(row); row=[]; cur=''; }
+    else cur+=ch; }
+  if(cur||row.length){ row.push(cur); out.push(row); }
+  return out.filter(r=>r.some(x=>String(x).trim()));
+}
+// convierte la tabla de la hoja Registros (encabezados en la primera fila) a registros
+function filasDeTabla(T){
+  const hi=T.findIndex(r=>r.some(x=>/^CODIGO$/i.test(plain(x).trim()))); if(hi<0) throw new Error('No encuentro la columna CODIGO: ¿es la hoja "Registros" de la app de campo?');
+  const h=T[hi].map(x=>plain(x).trim()); const col=(...re)=>{ for(const r of re){ const i=h.findIndex(x=>r.test(x)); if(i>=0) return i; } return -1; };
+  const C={n:col(/^N\W*$/,/^N[°º]?$/,/^NRO/),codigo:col(/^CODIGO$/),descripcion:col(/^DESCRIPCION/),inventariador:col(/^INVENTARIADOR/),fecha:col(/^FECHA$/),fotos:col(/FOTOS/),
+    upssReal:col(/^UPSS (REAL|ENCONTRADA)/),servReal:col(/^SERVICIO REAL/),tipo:col(/^TIPO$/)};
+  if(C.n<0) C.n=0;
+  return T.slice(hi+1).map(r=>{ const o={}; for(const [k,i] of Object.entries(C)) o[k]=i>=0?String(r[i]??'').trim():''; return o; }).filter(o=>o.codigo||o.n);
+}
+function cruzar(){
+  const R=[]; const fot=new Map();
+  CODES.forEach(c=>{ if(!c.code) return; const k=claveDe(c.code,c.row); if(!fot.has(k)) fot.set(k,c); });
+  CAMPO.forEach((d,k)=>{ const c=fot.get(k); R.push({k,est:c?'ok':'sinfoto',code:d.code||(c&&c.code),row:d.row||(c&&c.row),d,c}); });
+  fot.forEach((c,k)=>{ if(!CAMPO.has(k)) R.push({k,est:'sinreg',code:c.code,row:c.row,d:null,c}); });
+  const ord={sinfoto:0,sinreg:1,ok:2}; R.sort((a,b)=>ord[a.est]-ord[b.est]||natural(String(a.code||''),String(b.code||'')));
+  return R;
+}
+const CR_LAB={ok:'✔ Registrado y con foto',sinfoto:'⚠ Registrado en campo, sin foto',sinreg:'✖ Con foto, no registrado en campo'};
+const CR_TAG={ok:'t-ok',sinfoto:'t-sob',sinreg:'t-bad'};
+function renderCruce(out){
+  const inp=(id,val,ph)=>el('input',{id,value:val,placeholder:ph,style:'flex:1;min-width:220px;font:inherit;padding:8px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)'});
+  const msg=el('p',{class:'hint',id:'crMsg'},CAMPO?`Registros de campo cargados: ${CAMPO.size.toLocaleString('es-PE')} (${CAMPO_SRC})`+(CORTE.fecha?` · solo hasta el ${fmtF(CORTE.fecha)}`:'')+'.':'Aún no se cargaron los registros de la app de campo. Elige una de las tres formas:');
+  const box=el('div',{class:'card',style:'background:var(--bg)'},
+    el('b',{},'1. Desde la hoja de Google (recomendado dentro de claude.ai)'),
+    el('div',{class:'row',style:'margin:6px 0 10px'},inp('crSheet',ls('crSheet',SHEET_DEF),'Enlace de la hoja INVENTARIO PNP - REGISTRO'),el('button',{class:'primary',type:'button',onclick:cargarHoja},'Leer hoja')),
+    el('b',{},'2. Desde la app de campo (Apps Script)'),
+    el('div',{class:'row',style:'margin:6px 0 10px'},inp('crApi',ls('crApi',API_DEF),'URL /exec'),inp('crKey',ls('crKey',CLAVE_DEF),'Clave'),el('button',{class:'ghost',type:'button',onclick:cargarApi},'Leer app')),
+    el('b',{},'3. Desde un archivo CSV'),
+    el('div',{class:'row',style:'margin:6px 0 0'},el('label',{class:'btn ghost'},'📄 Elegir CSV de la hoja Registros',(()=>{ const f=el('input',{type:'file',accept:'.csv,text/csv',hidden:''}); f.onchange=()=>f.files[0]&&cargarCsv(f.files[0]); return f; })())),
+    el('p',{class:'hint',style:'margin:6px 0 0'},'Para el CSV: abre la hoja → pestaña Registros → Archivo → Descargar → Valores separados por comas (.csv).'));
+  out.append(msg, box);
+  if(!CAMPO) return;
+  const R=cruzar(); const n={ok:0,sinfoto:0,sinreg:0}; R.forEach(r=>n[r.est]++);
+  const kc=(k,l,v,s)=>el('div',{class:'kpi'+(CRF===k?' sel':''),onclick:()=>{CRF=k;render();}},el('div',{class:'v'},v.toLocaleString('es-PE')),el('div',{class:'l'},l),s?el('div',{class:'src'},s):null);
+  out.append(el('div',{class:'kpis',style:'margin-top:12px'},kc('todos','Bienes en el cruce',R.length),kc('ok',CR_LAB.ok,n.ok,'Bien completo'),kc('sinfoto',CR_LAB.sinfoto,n.sinfoto,'Falta tomar o subir la foto'),kc('sinreg',CR_LAB.sinreg,n.sinreg,'Faltó escanearlo en campo o es un bien no registrado')));
+  const tb=el('tbody'); const vis=R.filter(r=>CRF==='todos'||r.est===CRF); const CAP=2000;
+  vis.slice(0,CAP).forEach(r=>{ const c=r.c, d=r.d, row=r.row;
+    tb.append(el('tr',{},
+      el('td',{},c?el('img',{src:c.fotos[0].thumb,alt:'',loading:'lazy',onclick:()=>openViewer(c.fotos,0)}):'—'),
+      el('td',{style:'font-weight:700;font-variant-numeric:tabular-nums'},r.code||'—'),
+      el('td',{},row?row[3]:((d&&d.desc)||'Descripción por revisar'),el('div',{class:'src'},row?clasif(row[1],row):(r.code?clasif(r.code,null)+' · no está en la base V1':''))),
+      el('td',{},el('span',{class:'tag '+CR_TAG[r.est]},CR_LAB[r.est])),
+      el('td',{class:'src'},d?`${d.inv||'—'} · ${d.fecha?fmtF(d.fecha):'sin fecha'}`+(d.upss||d.serv?` · ${d.upss} / ${d.serv}`:''):'—'),
+      el('td',{class:'src'},c?`${c.fotos.length} foto(s) · ${c.inv||'—'} · ${c.ambEnc||c.primera}`:'—')));
+  });
+  out.append(el('div',{class:'scroll',style:'margin-top:10px'},el('table',{class:'tbl'},el('thead',{},el('tr',{},...['Foto','Código','Descripción','Resultado','Registro en campo (inventariador · fecha · ubicación)','Fotos (inventariador · ambiente)'].map(h=>el('th',{},h)))),tb)));
+  if(vis.length>CAP) out.append(el('p',{class:'hint'},`Se muestran ${CAP.toLocaleString('es-PE')} de ${vis.length.toLocaleString('es-PE')}. Descarga el CSV para verlos todos.`));
+}
+function cruceBlob(){
+  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const L=[['Código','Resultado','Tipo (letra)','¿En base V1?','Descripción','N° base','UPSS base','Ubicación base','Inventariador (campo)','Fecha (campo)','UPSS encontrada (campo)','Servicio real (campo)','N° fotos (renombrar)','Inventariador (fotos)','Ambiente (fotos)','Fotos'].map(q).join(',')];
+  cruzar().forEach(r=>{ const c=r.c,d=r.d,row=r.row;
+    L.push([r.code,CR_LAB[r.est].replace(/^\S+\s/,''),row?clasif(row[1],row):clasif(r.code,null),enV1(row)?'SÍ':'NO',row?row[3]:(d&&d.desc)||'',row?row[0]:'',row?row[9]:'',row?row[8]:'',d?d.inv:'',d?d.fecha:'',d?d.upss:'',d?d.serv:'',c?c.fotos.length:0,c?c.inv:'',c?(c.ambEnc||c.primera):'',c?c.fotos.map(f=>f.newName).join(' | '):''].map(q).join(',')); });
+  return new Blob(['﻿'+L.join('\r\n')],{type:'text/csv'});
+}
+function crOk(filas,src){ CAMPO=campoDesdeFilas(filas); CAMPO_SRC=src; CRF='todos'; render(); }
+function crErr(t){ const m=$('#crMsg'); if(m){ m.textContent=t; m.style.color='var(--bad)'; } }
+async function cargarCsv(file){ try{ await listo; crOk(filasDeTabla(csvParse(await file.text())),'archivo '+file.name); }catch(e){ crErr('No pude leer el CSV: '+(e.message||e)); } }
+async function cargarApi(){
+  const url=$('#crApi').value.trim(), k=$('#crKey').value.trim(); lsSet('crApi',url); lsSet('crKey',k);
+  try{ const j=await (await fetch(url+(url.includes('?')?'&':'?')+'k='+encodeURIComponent(k),{cache:'no-store'})).json();
+    if(!j.ok) throw new Error(j.error||'respuesta sin datos');
+    const filas=Object.entries(j.registros||{}).map(([n,d])=>({n,codigo:d.codigo||'',descripcion:d.descripcion||'',inventariador:d.inventariador,fecha:d.fecha,upssReal:d.upssReal,servReal:d.servReal,tipo:d.tipo,fotos:(d.fotos||[]).length}));
+    crOk(filas,'app de campo');
+  }catch(e){ crErr('No se pudo leer la app de campo desde aquí ('+(e.message||e)+'). Dentro de claude.ai usa la opción 1 (hoja de Google) o la 3 (CSV).'); }
+}
+function sheetId(s){ const m=String(s).match(/\/d\/([A-Za-z0-9_-]{20,})/)||String(s).match(/^([A-Za-z0-9_-]{20,})$/); return m?m[1]:''; }
+function tablaMd(txt){
+  // del texto que devuelve Drive: bloque de la hoja "Registros" en formato de tabla markdown
+  const i=txt.search(/Sheet Name:\s*Registros/i); if(i<0) throw new Error('No encuentro la pestaña "Registros" en esa hoja.');
+  const blk=txt.slice(i).split(/\n###?\s*Sheet Name:/i)[0].split(/\n###?\s*Sheet Name:/)[0];
+  const rng=blk.match(/Table Range:\s*[A-Z]+(\d+):[A-Z]+(\d+)/); const esperadas=rng?(+rng[2]-+rng[1]):0;
+  const T=blk.split('\n').filter(l=>/^\|/.test(l.trim())&&!/^\|\s*:?-{2,}/.test(l.trim())).map(l=>l.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim()));
+  return {T,esperadas};
+}
+async function cargarHoja(){
+  const url=$('#crSheet').value.trim(); lsSet('crSheet',url); const id=sheetId(url);
+  if(!id){ crErr('Pega el enlace completo de la hoja (debe contener /d/…).'); return; }
+  if(!MCP){ try{ MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null; }catch{} }
+  if(!MCP){ crErr('La lectura de la hoja solo funciona dentro de claude.ai con Google Drive conectado. Fuera de claude.ai usa la opción 2 o 3.'); return; }
+  const m=$('#crMsg'); m.style.color=''; m.textContent='Leyendo la hoja…';
+  try{ const res=await gdCall('read_file_content',{fileId:id}); const p=payloadOf(res);
+    let txt=p.fileContent||''; if(!txt) for(const b of (res&&res.content)||[]) if(b.type==='text') txt+=b.text;
+    try{ const j=JSON.parse(txt); if(j.fileContent) txt=j.fileContent; }catch{}
+    const {T,esperadas}=tablaMd(txt); const filas=filasDeTabla(T);
+    crOk(filas,'hoja de Google');
+    if(esperadas&&filas.length<esperadas){ const mm=$('#crMsg'); mm.textContent+=` ⚠ Google Drive entregó solo ${filas.length} de ${esperadas} filas de la hoja: para el cruce completo usa la opción 3 (CSV).`; mm.style.color='var(--bad)'; }
+  }catch(e){ crErr(driveErr(e)); }
+}
+$('#btnCruce').onclick=()=>{ if(!CAMPO){ VIEW='cruce'; render(); crErr('Primero carga los registros de la app de campo.'); return; } save('cruce_con_campo'+(CORTE.fecha?'_'+CORTE.fecha:'')+'.csv',cruceBlob()); };
+
+// ---------- salida ----------
+async function save(filename,blob){
+  const msg=$('#dlMsg');
+  try{
+    const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
+    if(dl){ await dl.save({filename,data:blob}); msg.textContent='✔ '+filename+' descargado.'; return; }
+  }catch(e){ if(e&&e.code==='declined'){ msg.textContent='Descarga cancelada.'; return; } }
+  const a=el('a',{href:URL.createObjectURL(blob),download:filename}); document.body.append(a); a.click(); a.remove();
+  msg.textContent='✔ '+filename+' descargado.';
+}
+function csvBlob(){
+  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const lines=[['Carpeta','Inventariador','Ambiente encontrado','Nombre original','Nombre nuevo','Código','Fuente','Clasificación','Descripción listado','UPSS listado','Servicio listado','N° listado'].map(q).join(',')];
+  ITEMS.forEach(it=>lines.push([it.folder,it.loc?.inv,it.loc?.amb,it.name,it.newName,it.code,it.src,it.estado,it.row?.[3],it.row?.[9],it.row?.[8],it.row?.[0]].map(q).join(',')));
+  return new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'});
+}
+function regBlob(){
+  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const lines=[['Código','Clasificación','Descripción listado','N° listado','UPSS según listado','Servicio según listado','Inventariador','Ambiente encontrado (carpeta)','UPSS encontrado (homologado)','Servicio encontrado (homologado)','¿Cambió de ambiente?','Trazabilidad','N° de fotos','Fotos (nombres nuevos)','Carpetas donde aparece','Observación'].map(q).join(',')];
+  CODES.forEach(c=>{ const h=c.loc&&c.loc.h; lines.push([c.code||'SIN STICKER',c.estado,c.row?.[3]||(c.ss||''),c.row?.[0],c.row?.[9],c.row?.[8],c.inv,c.loc?.amb,h?.upss,h?.serv,c.cambio==='—'?'NO ESTÁ EN BASE':c.cambio,c.traza,c.fotos.length,c.fotos.map(f=>f.newName).join(' | '),[...c.carpetas].join(' | '),c.carpetas.size>1?'Mismo código en varias carpetas: revisar si es el mismo bien':''].map(q).join(',')); });
+  return new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'});
+}
+$('#btnCsv').onclick=()=>save('registro_bienes.csv',regBlob());
+$('#btnTipo').onclick=()=>save('resumen_por_tipo.csv',tipoBlob());
+$('#btnCorte').onclick=()=>save('estado_al_corte'+(CORTE.fecha?'_'+CORTE.fecha:'')+'.csv',corteBlob());
+$('#btnZip').onclick=async()=>{
+  const b=$('#btnZip'); b.disabled=true; b.textContent='Armando ZIP…'; step(4);
+  try{
+    const zip=new JSZip();
+    ITEMS.forEach(it=>zip.file('RENOMBRADAS/'+(it.folder==='(sin carpeta)'?'':it.folder+'/')+it.newName,it.file));
+    zip.file('RENOMBRADAS/reporte_fotos.csv',csvBlob());
+    zip.file('RENOMBRADAS/registro_bienes.csv',regBlob());
+    zip.file('RENOMBRADAS/resumen_por_tipo.csv',tipoBlob());
+    zip.file('RENOMBRADAS/estado_al_corte.csv',corteBlob());
+    if(CAMPO) zip.file('RENOMBRADAS/cruce_con_campo.csv',cruceBlob());
+    const blob=await zip.generateAsync({type:'blob'},m=>{ b.textContent='Armando ZIP… '+m.percent.toFixed(0)+'%'; });
+    await save('fotos_renombradas.zip',blob);
+  }finally{ b.disabled=false; b.textContent='⬇️ Descargar ZIP renombrado'; }
+};
+</script>
+</body>
+</html>
