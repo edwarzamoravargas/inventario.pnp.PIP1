@@ -347,7 +347,10 @@ async function convertirHeic(files){
 
 // ---------- procesamiento ----------
 const natural=(a,b)=>a.localeCompare(b,'es',{numeric:true,sensitivity:'base'});
-function codeFromName(s){ const b=String(s).replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'').trim(); return CODE_RE.test(norm(b))?norm(b):''; }
+function codeFromName(s){ const b=String(s).replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'').trim();
+  // "CODIGO - 2", "CODIGO - 1 - DESCRIPCION" o "CODIGO - Monitor": el código es lo que va antes del primer " - "
+  const m=b.match(/^(\S+?)\s+-\s+/); if(m&&CODE_RE.test(norm(m[1]))) return norm(m[1]);
+  return CODE_RE.test(norm(b))?norm(b):''; }
 async function processFiles(files){
   files=files.filter(f=>/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
   files=await convertirHeic(files);
@@ -408,7 +411,10 @@ function compute(){
     else base=it.code+(withDesc?(' - '+(it.row?it.row[3].slice(0,60):(SUF[it.estado]||'POR REVISAR'))):'');
     base=clean(base);
     const k=(it.code? 'C|'+it.code : it.folder+'|'+base); const n=(count.get(k)||0)+1; count.set(k,n);
-    it.newName=base+(n>1?` (${n})`:'')+ext; it.nFoto=n;
+    // con código: CODIGO - 1, CODIGO - 2, … (la descripción va al final si está marcada)
+    if(it.code) it.newName=clean(it.code+' - '+n+(withDesc?' - '+(it.row?it.row[3].slice(0,60):(SUF[it.estado]||'POR REVISAR')):''))+ext;
+    else it.newName=base+(n>1?` (${n})`:'')+ext;
+    it.nFoto=n;
   }
   { const bR=$('#btnRenDrive'); if(bR) bR.style.display=ITEMS.some(it=>it.file&&it.file._gid)?'':'none'; }
   // REGISTRO: un solo registro por código, con todas sus fotos
