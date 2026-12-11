@@ -136,6 +136,7 @@
         <h2 style="margin:0">3. Revisa y corrige</h2>
         <div class="row">
           <button class="primary" id="btnZip" type="button">⬇️ Descargar ZIP renombrado</button>
+          <button class="primary" id="btnRenDrive" type="button" style="display:none">✏️ Renombrar en Drive</button>
           <button class="ghost" id="btnCorte" type="button">📈 Estado al corte (CSV)</button>
           <button class="ghost" id="btnTipo" type="button">📊 Resumen por tipo (CSV)</button>
           <button class="ghost" id="btnCsv" type="button">📋 Registro de bienes (CSV)</button>
@@ -337,7 +338,7 @@ async function convertirHeic(files){
     if(!hs.includes(f)){ out.push(f); continue; }
     $('#pTxt').textContent=`Convirtiendo fotos HEIC a JPG… ${++i} de ${hs.length}`; $('#pBar').style.width=(i/hs.length*100)+'%';
     try{ let b=await H2A({blob:f,toType:'image/jpeg',quality:0.9}); if(Array.isArray(b)) b=b[0];
-      const nf=new File([b],f.name.replace(/\.(heic|heif)$/i,'.jpg'),{type:'image/jpeg'}); nf._rel=(f._rel||f.webkitRelativePath||f.name).replace(/\.(heic|heif)$/i,'.jpg'); out.push(nf);
+      const nf=new File([b],f.name.replace(/\.(heic|heif)$/i,'.jpg'),{type:'image/jpeg'}); nf._rel=(f._rel||f.webkitRelativePath||f.name).replace(/\.(heic|heif)$/i,'.jpg'); if(f._gid){ nf._gid=f._gid; nf._gname=f._gname; } out.push(nf);
     }catch(e){ fall++; }
   }
   if(fall) alert(fall+' fotos HEIC no se pudieron convertir y no se incluyen.');
@@ -409,6 +410,7 @@ function compute(){
     const k=(it.code? 'C|'+it.code : it.folder+'|'+base); const n=(count.get(k)||0)+1; count.set(k,n);
     it.newName=base+(n>1?` (${n})`:'')+ext; it.nFoto=n;
   }
+  { const bR=$('#btnRenDrive'); if(bR) bR.style.display=ITEMS.some(it=>it.file&&it.file._gid)?'':'none'; }
   // REGISTRO: un solo registro por código, con todas sus fotos
   CODES=new Map();
   for(const it of ITEMS){
@@ -599,8 +601,8 @@ let MCP=null, MCP_OK=false;
 // Fuera de claude.ai (Vercel, etc.) se usa Google directamente con este Client ID.
 // Puedes escribirlo aquí para no tener que pegarlo en cada navegador:
 const GOOGLE_CLIENT_ID='779227328074-fd4fkg62k4k5ajjqqist8c7r3njmngun.apps.googleusercontent.com';
-const GSCOPE='https://www.googleapis.com/auth/drive.readonly';
-let GTOK=null, GEXP=0, GIS=null;
+const GSCOPE='https://www.googleapis.com/auth/drive.readonly', GSCOPE_W='https://www.googleapis.com/auth/drive';
+let GTOK=null, GEXP=0, GIS=null, DRIVE_ROOT=null; const TOKS={};
 const enClaude=()=>!!(window.claude&&window.claude.use);
 function gcid(){ const v=($('#gCid')&&$('#gCid').value.trim())||''; return GOOGLE_CLIENT_ID||v||ls('gcid',''); }
 function loadGIS(){ if(window.google&&google.accounts&&google.accounts.oauth2) return Promise.resolve();
@@ -611,23 +613,26 @@ function gModo(){ // muestra la caja de Google cuando no hay conector de claude.
   $('#gBox').style.display=''; const c=$('#gCid'); if(!c.value) c.value=ls('gcid','');
   $('#gCidRow').style.display=GOOGLE_CLIENT_ID?'none':''; $('#gEstado').textContent=GTOK?'✔ Conectado con Google.':'';
   loadGIS().catch(()=>{}); }
-async function gToken(forzar){
-  if(!forzar&&GTOK&&Date.now()<GEXP-60000) return GTOK;
+async function gToken(forzar,scope=GSCOPE){
+  const k=TOKS[scope]||(scope===GSCOPE?TOKS[GSCOPE_W]:null);
+  if(!forzar&&k&&Date.now()<k.exp-60000) return k.t;
   const cid=gcid(); if(!cid) throw {code:'no_client_id'};
   if(!/\.apps\.googleusercontent\.com$/.test(cid)) throw {code:'g_auth',message:'ese no parece un Client ID (debe terminar en .apps.googleusercontent.com)'};
   lsSet('gcid',cid); await loadGIS();
   return new Promise((res,rej)=>{
-    const tc=google.accounts.oauth2.initTokenClient({client_id:cid,scope:GSCOPE,
-      callback:r=>{ if(r.error) return rej({code:'g_auth',message:r.error_description||r.error}); GTOK=r.access_token; GEXP=Date.now()+(+r.expires_in||3600)*1000; $('#gEstado').textContent='✔ Conectado con Google.'; res(GTOK); },
+    const tc=google.accounts.oauth2.initTokenClient({client_id:cid,scope,include_granted_scopes:true,
+      callback:r=>{ if(r.error) return rej({code:'g_auth',message:r.error_description||r.error});
+        if(scope===GSCOPE_W&&r.scope&&!String(r.scope).split(' ').includes(GSCOPE_W)) return rej({code:'g_auth',message:'no se marcó el permiso para editar archivos de Drive; vuelve a intentarlo y marca esa casilla'});
+        const exp=Date.now()+(+r.expires_in||3600)*1000; TOKS[scope]={t:r.access_token,exp}; GTOK=r.access_token; GEXP=exp; $('#gEstado').textContent='✔ Conectado con Google.'; res(r.access_token); },
       error_callback:e=>rej({code:'g_auth',message:e&&e.type==='popup_closed'?'cerraste la ventana de Google':e&&e.type==='popup_failed_to_open'?'el navegador bloqueó la ventana de Google; permite ventanas emergentes para este sitio':(e&&(e.message||e.type))||'error desconocido'})});
     tc.requestAccessToken({prompt:GTOK?'':'select_account'}); });
 }
-async function gFetch(url,tries=2){
+async function gFetch(url,opts={},scope=GSCOPE,tries=2){
   for(let i=0;;i++){
-    const t=await gToken(i>0&&GTOK===null);
-    let r; try{ r=await fetch(url,{headers:{Authorization:'Bearer '+t}}); }catch(e){ if(i<tries){ await new Promise(z=>setTimeout(z,800)); continue; } throw {code:'g_http',status:0,message:'sin conexión'}; }
+    const t=await gToken(false,scope);
+    let r; try{ r=await fetch(url,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+t}}); }catch(e){ if(i<tries){ await new Promise(z=>setTimeout(z,800)); continue; } throw {code:'g_http',status:0,message:'sin conexión'}; }
     if(r.ok) return r;
-    if(r.status===401&&i<tries){ GTOK=null; continue; }
+    if(r.status===401&&i<tries){ delete TOKS[scope]; if(scope===GSCOPE) delete TOKS[GSCOPE_W]; continue; }
     if((r.status===429||r.status>=500)&&i<tries){ await new Promise(z=>setTimeout(z,1000*(i+1)+Math.random()*500)); continue; }
     let msg=''; try{ const j=await r.json(); msg=(j.error&&(j.error.message||j.error.status))||''; }catch{}
     throw {code:'g_http',status:r.status,message:msg};
@@ -700,7 +705,7 @@ $('#btnDriveGo').onclick=async()=>{
   b.disabled=true;
   try{
     let root='Drive';
-    if(directo){ m.textContent='Conectando con Google…'; const meta=await (await gFetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,mimeType&supportsAllDrives=true`)).json(); root=meta.name||root; }
+    if(directo){ m.textContent='Conectando con Google…'; const meta=await (await gFetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,mimeType&supportsAllDrives=true`)).json(); root=meta.name||root; DRIVE_ROOT={id,name:root}; }
     else try{ const meta=payloadOf(await gdCall('get_file_metadata',{fileId:id})); root=meta.title||meta.name||root; }catch(e){ if(e&&['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest','selection_required'].includes(e.code)) throw e; }
     const list=[]; await (directo?gListar:listar)(id,root,list,t=>m.textContent=t);
     if(!list.length){ m.textContent='No encontré fotos en esa carpeta ni en sus subcarpetas.'; b.disabled=false; return; }
@@ -708,7 +713,7 @@ $('#btnDriveGo').onclick=async()=>{
     const worker=async()=>{ while(i<list.length){ const k=i++; const f=list[k];
       try{ const blob=directo?await gDescargar(f):blobFrom(await gdCall('download_file_content',{fileId:f.id}),f.mime);
         if(!blob) throw {code:'tool_error',message:'sin contenido'};
-        const file=new File([blob],f.name,{type:blob.type||f.mime||'image/jpeg'}); file._rel=f.rel; files[k]=file;
+        const file=new File([blob],f.name,{type:blob.type||f.mime||'image/jpeg'}); file._rel=f.rel; if(directo){ file._gid=f.id; file._gname=f.name; } files[k]=file;
       }catch(e){ if(e&&(['server_not_connected','needs_reauth','approval_required','consent_required','not_in_manifest','g_auth','no_client_id'].includes(e.code)||(e.code==='g_http'&&e.status===403))) throw e; fallos++; }
       done++; m.textContent=`Descargando fotos de Drive… ${done} de ${list.length}`+(fallos?` (${fallos} con error)`:''); } };
     await Promise.all([worker(),worker(),worker(),worker()]);
@@ -875,6 +880,77 @@ function regBlob(){
 $('#btnCsv').onclick=()=>save('registro_bienes.csv',regBlob());
 $('#btnTipo').onclick=()=>save('resumen_por_tipo.csv',tipoBlob());
 $('#btnCorte').onclick=()=>save('estado_al_corte'+(CORTE.fecha?'_'+CORTE.fecha:'')+'.csv',corteBlob());
+// ---------- renombrar en la misma carpeta de Drive ----------
+// Solo fotos traídas de Drive (versión fuera de claude.ai) y con código seguro.
+const SEGURO=/^(manual|barras|nombre del archivo|nombre de la carpeta)/;
+let REN_LOG=null;
+function renPlan(){
+  const todas=ITEMS.filter(it=>it.file&&it.file._gid);
+  const seg=todas.filter(it=>it.code&&SEGURO.test(it.src||''));
+  const plan=seg.map(it=>{ const ext=(String(it.file._gname).match(/\.[a-z0-9]+$/i)||[''])[0]; return {id:it.file._gid,it,folder:it.folder,de:it.file._gname,a:it.newName.replace(/\.[a-z0-9]+$/i,'')+ext,code:it.code}; });
+  return {plan:plan.filter(p=>p.de!==p.a), iguales:plan.filter(p=>p.de===p.a).length, omitidas:todas.length-seg.length};
+}
+function csvRen(rows){ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  return '﻿'+[['Carpeta','Nombre original','Nombre nuevo','Código','Estado','ID archivo Drive'].map(q).join(',')].concat(rows.map(p=>[p.folder,p.de,p.a,p.code,p.estado||'pendiente',p.id].map(q).join(','))).join('\r\n'); }
+async function subirLog(nombre,txt,fileId){
+  if(fileId){ const r=await gFetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&supportsAllDrives=true`,{method:'PATCH',headers:{'Content-Type':'text/csv'},body:txt},GSCOPE_W); return (await r.json()).id; }
+  const b='ren'+Math.random().toString(36).slice(2), meta={name:nombre,mimeType:'text/csv',parents:DRIVE_ROOT?[DRIVE_ROOT.id]:undefined};
+  const body=`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: text/csv\r\n\r\n${txt}\r\n--${b}--`;
+  const r=await gFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body},GSCOPE_W);
+  return await r.json();
+}
+async function renombrarLote(lista,campoA,msg){
+  let ok=0,i=0; const fallos=[];
+  const worker=async()=>{ while(i<lista.length){ const p=lista[i++];
+    try{ await gFetch(`https://www.googleapis.com/drive/v3/files/${p.id}?supportsAllDrives=true&fields=id,name`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:p[campoA]})},GSCOPE_W);
+      p.estado=campoA==='a'?'renombrada':'restaurada'; p.it.file._gname=p[campoA]; ok++; }
+    catch(e){ p.estado='error: '+(e.status===403?'sin permiso de edición':(e.message||e.status||'')); fallos.push(p); if(e&&(e.code==='g_auth'||e.code==='no_client_id')) throw e; }
+    msg(`${campoA==='a'?'Renombrando':'Restaurando'}… ${ok+fallos.length} de ${lista.length}`+(fallos.length?` (${fallos.length} con error)`:'')); } };
+  await Promise.all([worker(),worker(),worker(),worker()]);
+  return {ok,fallos};
+}
+function renModal(){
+  const {plan,iguales,omitidas}=renPlan();
+  const ov=el('div',{style:'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:flex;align-items:center;justify-content:center;padding:12px'});
+  const box=el('div',{class:'card',style:'max-width:820px;width:100%;max-height:92vh;overflow:auto;margin:0'});
+  const msg=el('p',{class:'hint',style:'font-weight:600'});
+  const cerrar=()=>{ ov.remove(); render&&render(); };
+  box.append(el('h2',{style:'margin:0 0 6px'},'✏️ Renombrar en la misma carpeta de Drive'));
+  if(!plan.length){ box.append(el('p',{},'No hay fotos para renombrar: '+(iguales?iguales+' ya tienen el nombre correcto. ':'')+(omitidas?omitidas+' no tienen un código seguro.':'')), el('div',{class:'row'},el('button',{class:'ghost',type:'button',onclick:cerrar},'Cerrar'))); ov.append(box); document.body.append(ov); return; }
+  box.append(el('p',{},`Se cambiará el nombre de ${plan.length} fotos dentro de sus carpetas en Drive${DRIVE_ROOT?' («'+DRIVE_ROOT.name+'»)':''}. `+(omitidas?`${omitidas} fotos sin código seguro (sin etiqueta, heredado de la foto anterior o por serie) NO se tocan. `:'')+(iguales?`${iguales} ya tenían el nombre correcto. `:'')+'Antes de empezar se guarda en esa carpeta un registro con los nombres originales, para poder deshacer.'));
+  const tb=el('tbody'); plan.slice(0,300).forEach(p=>tb.append(el('tr',{},el('td',{},p.folder.split('/').slice(-1)[0]),el('td',{},p.de),el('td',{},'→ '+p.a))));
+  box.append(el('div',{class:'scroll',style:'max-height:42vh;border:1px solid var(--line);border-radius:10px'},el('table',{style:'width:100%;font-size:13px;border-collapse:collapse'},el('thead',{},el('tr',{},el('th',{},'Carpeta'),el('th',{},'Nombre actual'),el('th',{},'Nombre nuevo'))),tb)));
+  if(plan.length>300) box.append(el('p',{class:'hint'},`…y ${plan.length-300} más (todas figuran en el registro).`));
+  const bOk=el('button',{class:'primary',type:'button'},`Confirmar: renombrar ${plan.length} fotos`), bNo=el('button',{class:'ghost',type:'button',onclick:cerrar},'Cancelar');
+  const bDes=el('button',{class:'ghost',type:'button',style:'display:none'},'↩️ Deshacer (volver a los nombres originales)');
+  box.append(el('div',{class:'row',style:'margin-top:10px'},bOk,bNo,bDes),msg);
+  bOk.onclick=async()=>{
+    bOk.disabled=true; bNo.disabled=true; msg.style.color=''; msg.textContent='Pidiendo permiso para editar en Drive…';
+    const ts=new Date(), f2=n=>String(n).padStart(2,'0'), nombre=`registro_renombrado_${ts.getFullYear()}-${f2(ts.getMonth()+1)}-${f2(ts.getDate())}_${f2(ts.getHours())}${f2(ts.getMinutes())}.csv`;
+    try{
+      await gToken(false,GSCOPE_W);
+      msg.textContent='Guardando el registro de nombres originales…';
+      const lg=await subirLog(nombre,csvRen(plan));
+      REN_LOG={plan,fileId:lg.id,nombre,link:lg.webViewLink};
+      const {ok,fallos}=await renombrarLote(plan,'a',t=>msg.textContent=t);
+      try{ await subirLog(nombre,csvRen(plan),REN_LOG.fileId); }catch{}
+      msg.textContent=`✔ ${ok} fotos renombradas en Drive`+(fallos.length?` · ${fallos.length} con error (por ejemplo: ${fallos[0].de} – ${fallos[0].estado})`:'')+`. Registro guardado como «${nombre}» en la carpeta.`;
+      if(fallos.length) msg.style.color='var(--bad)';
+      bNo.disabled=false; bNo.textContent='Cerrar'; if(ok) bDes.style.display='';
+    }catch(e){ msg.style.color='var(--bad)'; msg.textContent=driveErr(e); bOk.disabled=false; bNo.disabled=false; }
+  };
+  bDes.onclick=async()=>{
+    if(!REN_LOG) return; const lista=REN_LOG.plan.filter(p=>p.estado==='renombrada'); bDes.disabled=true; bNo.disabled=true; msg.style.color='';
+    try{ const {ok,fallos}=await renombrarLote(lista,'de',t=>msg.textContent=t);
+      try{ await subirLog(REN_LOG.nombre,csvRen(REN_LOG.plan),REN_LOG.fileId); }catch{}
+      msg.textContent=`↩️ ${ok} fotos volvieron a su nombre original`+(fallos.length?` · ${fallos.length} con error`:'')+'.'; bDes.style.display='none';
+    }catch(e){ msg.style.color='var(--bad)'; msg.textContent=driveErr(e); bDes.disabled=false; }
+    bNo.disabled=false;
+  };
+  ov.append(box); document.body.append(ov);
+}
+$('#btnRenDrive').onclick=()=>{ if(!DRIVE_ROOT){ $('#dlMsg').textContent='Para renombrar en Drive, trae las fotos con "☁️ Desde Google Drive" en esta página.'; return; } renModal(); };
+
 $('#btnZip').onclick=async()=>{
   const b=$('#btnZip'); b.disabled=true; b.textContent='Armando ZIP…'; step(4);
   try{
