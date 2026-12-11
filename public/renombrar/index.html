@@ -889,12 +889,12 @@ $('#btnCorte').onclick=()=>save('estado_al_corte'+(CORTE.fecha?'_'+CORTE.fecha:'
 // ---------- renombrar en la misma carpeta de Drive ----------
 // Solo fotos traídas de Drive (versión fuera de claude.ai) y con código seguro.
 const SEGURO=/^(manual|barras|nombre del archivo|nombre de la carpeta)/;
-let REN_LOG=null;
+let REN_LOG=null, REN_HER=true;
 function renPlan(){
   const todas=ITEMS.filter(it=>it.file&&it.file._gid);
-  const seg=todas.filter(it=>it.code&&SEGURO.test(it.src||''));
+  const seg=todas.filter(it=>it.code&&(SEGURO.test(it.src||'')||(REN_HER&&it.src==='foto anterior')));
   const plan=seg.map(it=>{ const ext=(String(it.file._gname).match(/\.[a-z0-9]+$/i)||[''])[0]; return {id:it.file._gid,it,folder:it.folder,de:it.file._gname,a:it.newName.replace(/\.[a-z0-9]+$/i,'')+ext,code:it.code}; });
-  return {plan:plan.filter(p=>p.de!==p.a), iguales:plan.filter(p=>p.de===p.a).length, omitidas:todas.length-seg.length};
+  return {plan:plan.filter(p=>p.de!==p.a), iguales:plan.filter(p=>p.de===p.a).length, omitidas:todas.length-seg.length, her:todas.filter(it=>it.code&&it.src==='foto anterior').length};
 }
 function csvRen(rows){ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   return '﻿'+[['Carpeta','Nombre original','Nombre nuevo','Código','Estado','ID archivo Drive'].map(q).join(',')].concat(rows.map(p=>[p.folder,p.de,p.a,p.code,p.estado||'pendiente',p.id].map(q).join(','))).join('\r\n'); }
@@ -916,14 +916,16 @@ async function renombrarLote(lista,campoA,msg){
   return {ok,fallos};
 }
 function renModal(){
-  const {plan,iguales,omitidas}=renPlan();
+  const {plan,iguales,omitidas,her}=renPlan();
   const ov=el('div',{style:'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:flex;align-items:center;justify-content:center;padding:12px'});
   const box=el('div',{class:'card',style:'max-width:820px;width:100%;max-height:92vh;overflow:auto;margin:0'});
   const msg=el('p',{class:'hint',style:'font-weight:600'});
   const cerrar=()=>{ ov.remove(); render&&render(); };
   box.append(el('h2',{style:'margin:0 0 6px'},'✏️ Renombrar en la misma carpeta de Drive'));
+  if(her){ const ck=el('input',{type:'checkbox'}); ck.checked=REN_HER; ck.onchange=()=>{ REN_HER=ck.checked; ov.remove(); renModal(); };
+    box.append(el('label',{style:'display:flex;gap:8px;align-items:center;margin:0 0 8px'},ck,`Incluir las ${her} fotos que toman el código de la foto anterior (la foto general que sigue a la etiqueta)`)); }
   if(!plan.length){ box.append(el('p',{},'No hay fotos para renombrar: '+(iguales?iguales+' ya tienen el nombre correcto. ':'')+(omitidas?omitidas+' no tienen un código seguro.':'')), el('div',{class:'row'},el('button',{class:'ghost',type:'button',onclick:cerrar},'Cerrar'))); ov.append(box); document.body.append(ov); return; }
-  box.append(el('p',{},`Se cambiará el nombre de ${plan.length} fotos dentro de sus carpetas en Drive${DRIVE_ROOT?' («'+DRIVE_ROOT.name+'»)':''}. `+(omitidas?`${omitidas} fotos sin código seguro (sin etiqueta, heredado de la foto anterior o por serie) NO se tocan. `:'')+(iguales?`${iguales} ya tenían el nombre correcto. `:'')+'Antes de empezar se guarda en esa carpeta un registro con los nombres originales, para poder deshacer.'));
+  box.append(el('p',{},`Se cambiará el nombre de ${plan.length} fotos dentro de sus carpetas en Drive${DRIVE_ROOT?' («'+DRIVE_ROOT.name+'»)':''}. `+(omitidas?`${omitidas} fotos sin código seguro (sin etiqueta, por serie${REN_HER?'':' o heredado de la foto anterior'}) NO se tocan. `:'')+(iguales?`${iguales} ya tenían el nombre correcto. `:'')+'Antes de empezar se guarda en esa carpeta un registro con los nombres originales, para poder deshacer.'));
   const tb=el('tbody'); plan.slice(0,300).forEach(p=>tb.append(el('tr',{},el('td',{},p.folder.split('/').slice(-1)[0]),el('td',{},p.de),el('td',{},'→ '+p.a))));
   box.append(el('div',{class:'scroll',style:'max-height:42vh;border:1px solid var(--line);border-radius:10px'},el('table',{style:'width:100%;font-size:13px;border-collapse:collapse'},el('thead',{},el('tr',{},el('th',{},'Carpeta'),el('th',{},'Nombre actual'),el('th',{},'Nombre nuevo'))),tb)));
   if(plan.length>300) box.append(el('p',{class:'hint'},`…y ${plan.length-300} más (todas figuran en el registro).`));
