@@ -66,7 +66,10 @@
   .vinfo{flex:1;min-width:220px;font-size:13px;line-height:1.35}
   .vinfo b{font-size:15px;color:#fff}
   .vinfo .o{color:#9aa49e;word-break:break-all}
-  .vcode{display:flex;gap:6px;align-items:center}
+  .vcode{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .noet{display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px;cursor:pointer;user-select:none}
+  .noet input{width:18px;height:18px;margin:0}
+  .vcode .noet{color:#fff;font-size:14px;margin:0 4px}
   .vcode input{font:inherit;font-size:16px;padding:9px 10px;border-radius:9px;border:1.5px solid #4a5550;background:#161a18;color:#fff;width:230px;font-variant-numeric:tabular-nums}
   .vzoom{font-size:12px;color:#b9c3bd;min-width:46px;text-align:center}
   .navbtn{position:absolute;top:50%;transform:translateY(-50%);z-index:2;background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:50%;width:48px;height:48px;font-size:24px;cursor:pointer}
@@ -145,7 +148,7 @@
         </div>
       </div>
       <div class="row" id="viewTabs" style="margin:6px 0 4px"></div>
-      <p class="hint" id="dlMsg">Si una foto dice <b>SIN ETIQUETA</b> es porque no se pudo leer su código: mírala (toca la miniatura) y, si tiene etiqueta, escribe el código; el nombre se actualiza solo.</p>
+      <p class="hint" id="dlMsg">Si una foto dice <b>SIN ETIQUETA</b> es porque no se pudo leer su código: mírala (toca la miniatura) y, si tiene etiqueta, escribe el código; el nombre se actualiza solo. Si el bien <b>no tiene etiqueta</b>, marca la casilla «No tiene etiqueta»: el nombre llevará <i>SIN ETIQUETA</i> (con el código si lo conoces, o con el texto que escribas).</p>
       <div id="out"></div>
     </div>
   </div>
@@ -162,7 +165,7 @@
   <div id="vStage"><img id="vImg" alt="Foto" draggable="false"><button class="navbtn l" id="vPrev2">‹</button><button class="navbtn r" id="vNext2">›</button></div>
   <div class="vbar bot">
     <div class="vinfo" id="vInfo"></div>
-    <div class="vcode"><input id="vCode" placeholder="Código de la etiqueta" autocomplete="off"><button id="vSave" title="Guardar código (Enter)">Guardar</button></div>
+    <div class="vcode"><input id="vCode" placeholder="Código de la etiqueta" autocomplete="off"><button id="vSave" title="Guardar código (Enter)">Guardar</button><label class="noet"><input type="checkbox" id="vNoEt"> No tiene etiqueta</label></div>
   </div>
 </div>
 
@@ -396,13 +399,18 @@ function compute(){
     const mSer=it.name.replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'').match(/^serie\s*[:\-]?\s*(.+)$/i);
     const serRow=mSer?((BY_SER.get(norm(mSer[1]))||[]).length===1?BY_SER.get(norm(mSer[1]))[0]:null):null;
     let code='',src='';
-    if(it.manual){ code=norm(it.manual); src='manual'; }
+    // "No tiene etiqueta": si lo escrito no es un código, se usa como texto del nombre
+    it.sinEt = it.noEtq===true || (it.noEtq!==false && /SIN[ _-]?ETIQUETA/i.test(it.name));
+    it.txt='';
+    if(it.manual && it.sinEt && !CODE_RE.test(norm(it.manual)) && !lookup(it.manual)){ code=''; src='sin etiqueta (marcada)'; it.txt=it.manual.trim(); }
+    else if(it.manual){ code=norm(it.manual); src='manual'; }
     else if(fromBars){ code=fromBars; src='barras'+(fromName&&fromName!==fromBars?' (el nombre decía '+fromName+')':''); }
     else if(fromName){ code=fromName; src='nombre del archivo'; }
     else if(fromFolder){ code=fromFolder; src='nombre de la carpeta'; }
     else if(serRow){ code=norm(serRow[1]); src='serie '+mSer[1]+' (encontrada en la base)'; }
     else if(mSer){ code=''; src='sin sticker'; }
     else if(/^sin sticker/i.test(it.name)){ code=''; src='sin sticker'; }
+    else if(it.noEtq===true){ code=''; src='sin etiqueta (marcada)'; }
     else if(inherit&&last&&used<1){ code=last; src='foto anterior'; used++; }
     it.code=code; it.src=src; it.fromName=fromName; if(!it.loc) it.loc=parseFolder(it.folder);
     if(code && src!=='foto anterior'){ last=code; used=0; }
@@ -412,12 +420,15 @@ function compute(){
   // nombres nuevos con correlativo por código y carpeta.
   // Si la foto YA tiene el código en su nombre (la renombró el inventariador), se deja tal cual.
   const count=new Map(), taken=new Map();
-  const tal=it=>!!(it.code&&it.fromName===it.code&&it.src!=='manual');
+  // un bien marcado "sin etiqueta" en cualquiera de sus fotos lo lleva en todas
+  const ETQ=new Set(ITEMS.filter(it=>it.code&&it.sinEt).map(it=>it.code));
+  ITEMS.forEach(it=>{ if(it.code) it.sinEt=ETQ.has(it.code); });
+  const tal=it=>!!(it.code&&it.fromName===it.code&&it.src!=='manual'&&!(it.noEtq===true&&!/SIN[ _-]?ETIQUETA/i.test(it.name)));
   for(const it of ITEMS) if(tal(it)){ const n=numEnNombre(it.name,it.code); if(n){ if(!taken.has(it.code)) taken.set(it.code,new Set()); taken.get(it.code).add(n); } }
   for(const it of ITEMS){
     const ext=(it.name.match(/\.[a-z0-9]+$/i)||['.jpg'])[0].toLowerCase();
     let base;
-    if(it.estado===CAT.SL) base='SIN ETIQUETA';
+    if(it.estado===CAT.SL) base='SIN ETIQUETA'+(it.txt?' - '+it.txt:'');
     else if(it.estado===CAT.SS) base=it.name.replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)\s*$/,'');
     else base=it.code+(withDesc?(' - '+(it.row?it.row[3].slice(0,60):(SUF[it.estado]||'POR REVISAR'))):'');
     base=clean(base);
@@ -426,7 +437,8 @@ function compute(){
     it.tal=false;
     // con código: CODIGO - 1, CODIGO - 2, … sin repetir un número que ya usó el inventariador
     if(it.code){ const t=taken.get(it.code)||new Set(); let m=1; while(t.has(m)) m++; t.add(m); taken.set(it.code,t);
-      it.newName=clean(it.code+' - '+m+(withDesc?' - '+(it.row?it.row[3].slice(0,60):(SUF[it.estado]||'POR REVISAR')):''))+ext; }
+      it.newName=clean(it.code+' - '+m+(it.sinEt?' - SIN ETIQUETA':'')+(withDesc?' - '+(it.row?it.row[3].slice(0,60):(SUF[it.estado]||'POR REVISAR')):''))+ext; }
+    else if(it.sinEt) it.newName=base+' - '+n+ext;
     else it.newName=base+(n>1?` (${n})`:'')+ext;
     it.nFoto=n;
   }
@@ -541,11 +553,13 @@ function render(){
     list.forEach(([it,idx])=>{
       const inp=el('input',{value:it.manual||it.code||'',placeholder:'Escribe el código',class:it.manual?'man':''});
       inp.addEventListener('change',()=>{ it.manual=inp.value.trim(); compute(); render(); });
+      const ck=el('input',{type:'checkbox'}); ck.checked=!!it.sinEt; ck.onchange=()=>{ it.noEtq=ck.checked; if(it.code&&!ck.checked) ITEMS.forEach(o=>{ if(o.code===it.code) o.noEtq=false; }); compute(); render(); };
+      const lab=el('label',{class:'noet',title:'Marca si el bien no tiene etiqueta patrimonial'},ck,'No tiene etiqueta');
       const img=el('img',{src:it.thumb,alt:'',loading:'lazy',title:'Ver en grande',onclick:()=>openViewer(VISIBLE,VISIBLE.indexOf(it))});
       tb.append(el('tr',{},
         el('td',{},img),
         el('td',{class:'old'},it.name),
-        el('td',{},inp,el('div',{class:'src'},it.src?('Fuente: '+it.src):'')),
+        el('td',{},inp,lab,el('div',{class:'src'},it.src?('Fuente: '+it.src):'')),
         el('td',{},el('span',{class:'tag '+TAG[it.estado]},it.estado),it.row?el('div',{class:'src'},it.row[9]+' / '+it.row[8]):null),
         el('td',{class:'new'},it.newName, it.tal?el('div',{class:'src'},'Ya tenía el código en su nombre: se deja tal cual'):null, it.total>1?el('div',{class:'src'},`Foto ${it.nFoto} de ${it.total} del mismo código · se registra 1 sola vez`+(it.otras.length?` · también en: ${it.otras.join(', ')}`:'')):null)));
     });
@@ -571,7 +585,7 @@ function showV(){
     el('div',{},el('span',{class:'tag '+TAG[it.estado]},it.estado),' ',el('b',{},it.newName||'')),
     el('div',{class:'o'},'📁 '+it.folder+' · original: '+it.name),
     it.row?el('div',{},it.row[3]+' · listado: '+it.row[9]+' / '+it.row[8]):(c&&c.ambEnc?el('div',{},'Encontrado en: '+c.ambEnc):el('div',{},'Escribe el código si la etiqueta se ve en la foto, o déjalo vacío.')));
-  const inp=$('#vCode'); inp.value=it.manual||it.code||''; if(it.estado===CAT.SL){ setTimeout(()=>inp.focus(),50); }
+  const inp=$('#vCode'); inp.value=it.manual||it.code||it.txt||''; $('#vNoEt').checked=!!it.sinEt; if(it.estado===CAT.SL&&!it.sinEt){ setTimeout(()=>inp.focus(),50); }
 }
 function applyV(){ vImg.style.transform=`translate(-50%,-50%) translate(${V.x}px,${V.y}px) rotate(${V.rot}deg) scale(${V.s})`; $('#vZoom').textContent=Math.round(V.s*100)+'%'; }
 function fitV(){ const w=vImg.naturalWidth||1,h=vImg.naturalHeight||1, r=vStage.getBoundingClientRect(); const rot=V.rot%180!==0;
@@ -580,6 +594,7 @@ function zoomAt(f,cx,cy){ const r=vStage.getBoundingClientRect(); const px=(cx??
   const ns=Math.min(Math.max(V.s*f,V.fit*0.5),12); const k=ns/V.s; V.x=px-(px-V.x)*k; V.y=py-(py-V.y)*k; V.s=ns; applyV(); }
 function goV(d){ if(!V.list.length) return; V.i=(V.i+d+V.list.length)%V.list.length; showV(); }
 function saveV(){ const it=V.list[V.i]; it.manual=$('#vCode').value.trim(); compute(); render(); showV(); }
+$('#vNoEt').onchange=e=>{ e.stopPropagation(); const it=V.list[V.i]; if(!it) return; it.noEtq=e.target.checked; if(it.code&&!e.target.checked) ITEMS.forEach(o=>{ if(o.code===it.code) o.noEtq=false; }); compute(); render(); showV(); };
 $('#vPrev').onclick=$('#vPrev2').onclick=e=>{e.stopPropagation();goV(-1);}; $('#vNext').onclick=$('#vNext2').onclick=e=>{e.stopPropagation();goV(1);};
 $('#vIn').onclick=()=>zoomAt(1.25); $('#vOut').onclick=()=>zoomAt(0.8); $('#vFit').onclick=fitV; $('#v100').onclick=()=>{ V.s=1; V.x=V.y=0; applyV(); };
 $('#vRot').onclick=()=>{ V.rot=(V.rot+90)%360; fitV(); }; $('#vClose').onclick=closeViewer; $('#vSave').onclick=saveV;
@@ -887,14 +902,14 @@ async function save(filename,blob){
 }
 function csvBlob(){
   const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
-  const lines=[['Carpeta','Inventariador','Ambiente encontrado','Nombre original','Nombre nuevo','Código','Fuente','Clasificación','Descripción listado','UPSS listado','Servicio listado','N° listado'].map(q).join(',')];
-  ITEMS.forEach(it=>lines.push([it.folder,it.loc?.inv,it.loc?.amb,it.name,it.newName,it.code,it.src,it.estado,it.row?.[3],it.row?.[9],it.row?.[8],it.row?.[0]].map(q).join(',')));
+  const lines=[['Carpeta','Inventariador','Ambiente encontrado','Nombre original','Nombre nuevo','Código','¿Tiene etiqueta?','Fuente','Clasificación','Descripción listado','UPSS listado','Servicio listado','N° listado'].map(q).join(',')];
+  ITEMS.forEach(it=>lines.push([it.folder,it.loc?.inv,it.loc?.amb,it.name,it.newName,it.code,it.sinEt?'NO':'SÍ',it.src,it.estado,it.row?.[3],it.row?.[9],it.row?.[8],it.row?.[0]].map(q).join(',')));
   return new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'});
 }
 function regBlob(){
   const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
-  const lines=[['Código','Clasificación','Descripción listado','N° listado','UPSS según listado','Servicio según listado','Inventariador','Ambiente encontrado (carpeta)','UPSS encontrado (homologado)','Servicio encontrado (homologado)','¿Cambió de ambiente?','Trazabilidad','N° de fotos','Fotos (nombres nuevos)','Carpetas donde aparece','Observación'].map(q).join(',')];
-  CODES.forEach(c=>{ const h=c.loc&&c.loc.h; lines.push([c.code||'SIN STICKER',c.estado,c.row?.[3]||(c.ss||''),c.row?.[0],c.row?.[9],c.row?.[8],c.inv,c.loc?.amb,h?.upss,h?.serv,c.cambio==='—'?'NO ESTÁ EN BASE':c.cambio,c.traza,c.fotos.length,c.fotos.map(f=>f.newName).join(' | '),[...c.carpetas].join(' | '),c.carpetas.size>1?'Mismo código en varias carpetas: revisar si es el mismo bien':''].map(q).join(',')); });
+  const lines=[['Código','¿Tiene etiqueta?','Clasificación','Descripción listado','N° listado','UPSS según listado','Servicio según listado','Inventariador','Ambiente encontrado (carpeta)','UPSS encontrado (homologado)','Servicio encontrado (homologado)','¿Cambió de ambiente?','Trazabilidad','N° de fotos','Fotos (nombres nuevos)','Carpetas donde aparece','Observación'].map(q).join(',')];
+  CODES.forEach(c=>{ const h=c.loc&&c.loc.h; lines.push([c.code||'SIN STICKER',c.fotos.some(f=>f.sinEt)?'NO':'SÍ',c.estado,c.row?.[3]||(c.ss||''),c.row?.[0],c.row?.[9],c.row?.[8],c.inv,c.loc?.amb,h?.upss,h?.serv,c.cambio==='—'?'NO ESTÁ EN BASE':c.cambio,c.traza,c.fotos.length,c.fotos.map(f=>f.newName).join(' | '),[...c.carpetas].join(' | '),c.carpetas.size>1?'Mismo código en varias carpetas: revisar si es el mismo bien':''].map(q).join(',')); });
   return new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'});
 }
 $('#btnCsv').onclick=()=>save('registro_bienes.csv',regBlob());
@@ -906,7 +921,7 @@ const SEGURO=/^(manual|barras|nombre del archivo|nombre de la carpeta)/;
 let REN_LOG=null, REN_HER=true;
 function renPlan(){
   const todas=ITEMS.filter(it=>it.file&&it.file._gid);
-  const seg=todas.filter(it=>it.code&&(SEGURO.test(it.src||'')||(REN_HER&&it.src==='foto anterior')));
+  const seg=todas.filter(it=>(it.code&&(SEGURO.test(it.src||'')||(REN_HER&&it.src==='foto anterior')))||it.noEtq===true);
   const plan=seg.map(it=>{ const ext=(String(it.file._gname).match(/\.[a-z0-9]+$/i)||[''])[0]; return {id:it.file._gid,it,folder:it.folder,de:it.file._gname,a:it.newName.replace(/\.[a-z0-9]+$/i,'')+ext,code:it.code}; });
   return {plan:plan.filter(p=>p.de!==p.a), iguales:plan.filter(p=>p.de===p.a).length, omitidas:todas.length-seg.length, her:todas.filter(it=>it.code&&it.src==='foto anterior').length};
 }
